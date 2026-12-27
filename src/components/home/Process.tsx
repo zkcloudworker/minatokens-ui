@@ -1,15 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { getSiteName, getSiteType } from "@/lib/chain";
+import { getSiteName } from "@/lib/chain";
 import { generateSubscription } from "@/lib/api/key";
 import { FormEvent, useState, useEffect, useContext } from "react";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
 import { AddressContext } from "@/context/address";
 import { log } from "@/lib/log";
 import Link from "next/link";
 
-const siteType = getSiteType();
 
 export const process: ProcessItem[] = [
   {
@@ -54,11 +52,8 @@ interface ProcessItem {
 }
 
 const emailMessages = {
-  initial:
-    siteType === "token"
-      ? `Join our mailing list to stay in the loop with our newest feature
-          releases, Airdrops, and tips and tricks for navigating ${getSiteName()}.`
-      : `Join our mailing list to stay in the loop with newest collections on ${getSiteName()}.`,
+  initial: `Join our mailing list to stay in the loop with our newest feature
+          releases, Airdrops, and tips and tricks for navigating ${getSiteName()}.`,
   processing: "Processing subscription request...",
   success: "Thank you for subscribing!",
   error: "An error occurred while subscribing",
@@ -66,15 +61,7 @@ const emailMessages = {
 
 export default function Process(): React.ReactElement {
   const [emailMessage, setEmailMessage] = useState(emailMessages.initial);
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const { address } = useContext(AddressContext);
-  useEffect(() => {
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
-
   const handleSubmit = async (e: FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -96,7 +83,6 @@ export default function Process(): React.ReactElement {
 
   return (
     <>
-      {isAvailable && (
         <section className="relative py-24 dark:bg-jacarta-800">
           <picture className="pointer-events-none absolute inset-0 -z-10 dark:hidden">
             <Image
@@ -110,7 +96,6 @@ export default function Process(): React.ReactElement {
           </picture>
 
           <div className="container">
-            {siteType === "token" && (
               <div>
                 <h2 className="mb-16 text-center font-display text-3xl text-jacarta-700 dark:text-white">
                   Launch and sell your custom tokens
@@ -148,7 +133,6 @@ export default function Process(): React.ReactElement {
                   ))}
                 </div>
               </div>
-            )}
 
             <p className="mx-auto mt-20 max-w-2xl text-center text-lg text-jacarta-700 dark:text-white">
               {emailMessage}
@@ -169,7 +153,6 @@ export default function Process(): React.ReactElement {
             </div>
           </div>
         </section>
-      )}
     </>
   );
 }

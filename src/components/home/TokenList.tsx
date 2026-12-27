@@ -1,6 +1,5 @@
 "use client";
 
-import Sidebar from "@/tokens/components/Sidebar";
 import {
   algoliaGetCollectionList,
   algoliaGetTokenList,
@@ -18,16 +17,12 @@ import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { getTokenState } from "@/tokens/lib/state";
 import Highlight from "./Highlight";
 import Pagination from "../common/Pagination";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
-import NotAvailable from "@/components/pages/NotAvailable";
 import { log } from "@/lib/log";
 import { useTokenDetails } from "@/context/details";
 import { getTokenBids, getTokenOffers } from "@/lib/trade";
 import { Order } from "@/components/orderbook/OrderBook";
-import { getSiteType } from "@/lib/chain";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
-const siteType = getSiteType();
 /*
 interface Item {
   id: number;
@@ -66,13 +61,13 @@ const initialCategories: Category[] = [
   {
     id: "owned",
     selected: false,
-    name: siteType === "token" ? "Tokens I own" : "My NFTs",
+    name: "Tokens I own",
     icon: "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v5.5a2.5 2.5 0 1 0 0 5V20a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4zm6.085 15a1.5 1.5 0 0 1 2.83 0H20v-2.968a4.5 4.5 0 0 1 0-8.064V5h-9.085a1.5 1.5 0 0 1-2.83 0H4v14h4.085zM9.5 11a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
   },
   {
     id: "issued",
     selected: false,
-    name: siteType === "token" ? "Tokens I issued" : "Collections I created",
+    name: "Tokens I issued",
     icon: "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v5.5a2.5 2.5 0 1 0 0 5V20a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4zm6.085 15a1.5 1.5 0 0 1 2.83 0H20v-2.968a4.5 4.5 0 0 1 0-8.064V5h-9.085a1.5 1.5 0 0 1-2.83 0H4v14h4.085zM9.5 11a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
   },
   {
@@ -113,17 +108,8 @@ export default function TokenList({
   const [numberOfItems, setNumberOfItems] = useState<number>(
     initialNumberOfItems ?? numberOfItemsOptions[2]
   );
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const { search } = useContext(SearchContext);
   const { address, setAddress } = useContext(AddressContext);
-
-  useEffect(() => {
-    // tippy("[data-tippy-content]");
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
 
   const listOfNumberOfItems =
     initialNumberOfItems && !numberOfItemsOptions.includes(initialNumberOfItems)
@@ -404,7 +390,6 @@ export default function TokenList({
 
   return (
     <>
-      {isAvailable && (
         <section>
           <picture className="pointer-events-none absolute inset-x-0 top-0 -z-10 dark:hidden">
             <Image
@@ -589,11 +574,6 @@ export default function TokenList({
             )}
 
             <div className="lg:flex mt-6">
-              {/* Sidebar */}
-              {siteType === "nft" && hideSidebar !== true && (
-                <Sidebar collections={collections} />
-              )}
-              {/* end sidebar */}
               {/* Content */}
               <div className="grid grid-cols-1 gap-[1.875rem] md:grid-cols-2 lg:grid-cols-4">
                 {itemsToDisplay.map((elm, i) => (
@@ -727,24 +707,6 @@ export default function TokenList({
                         </div>
                       </div>*/}
                       </div>
-                      {siteType === "nft" && (
-                        <div className="mt-2 text-sm">
-                          <Link
-                            href={`/collection/${(elm as any).collectionAddress
-                              }`}
-                            className="flex hover:text-accent"
-                          >
-                            <span className="mr-1 text-jacarta-700 dark:text-jacarta-200 float-left">
-                              Collection:{" "}
-                              <Highlight
-                                item={elm}
-                                attribute="collectionName"
-                              />
-                            </span>
-                          </Link>
-                        </div>
-                      )}
-                      {siteType === "token" && (
                         <div className="mt-2 mb-6 text-sm">
                           <span className="text-jacarta-500 dark:text-jacarta-300 float-left">
                             <Highlight item={elm} attribute="symbol" />
@@ -761,7 +723,6 @@ export default function TokenList({
                               }`}
                           </span>
                         </div>
-                      )}
 
                       <div className="mt-2 flex items-center justify-between">
                         {/* <button
@@ -798,8 +759,6 @@ export default function TokenList({
             <Pagination page={page} setPage={setPage} totalPages={totalPages} />
           </div>
         </section>
-      )}
-      {!isAvailable && <NotAvailable />}
     </>
   );
 }

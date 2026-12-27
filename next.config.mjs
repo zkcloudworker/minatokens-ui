@@ -4,13 +4,9 @@ import { withLogtail } from "@logtail/next";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const siteType = process.env.NEXT_PUBLIC_SITE_TYPE;
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    tsconfigPath: `tsconfig.${siteType}.json`,
-  },
   experimental: {
     serverActions: {
       bodySizeLimit: "5mb",

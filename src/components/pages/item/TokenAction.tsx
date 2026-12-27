@@ -25,24 +25,12 @@ import { OrderbookTab } from "./Orderbook";
 
 const DEBUG = debug();
 
-const MINT_TEST = process.env.NEXT_PUBLIC_MINT_TEST === "true";
-const initialAddresses: MintAddress[] = MINT_TEST
-  ? [
-      {
-        amount: 1000,
-        address: "B62qobAYQBkpC8wVnRzydrtCgWdkYTqsfXTcaLdGq1imtqtKgAHN29K",
-      },
-      {
-        amount: 2000,
-        address: "B62qiq7iTTP7Z2KEpQ9eF9UVGLiEKAjBpz1yxyd2MwMrxVwpAMLta2h",
-      },
-    ]
-  : [
-      {
-        amount: "",
-        address: "",
-      },
-    ];
+const initialAddresses: MintAddress[] = [
+  {
+    amount: "",
+    address: "",
+  },
+];
 
 function initialTokenActionData(params: {
   tokenState: TokenState;

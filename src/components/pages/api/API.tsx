@@ -8,8 +8,6 @@ import { Chain, APIKeyCalls } from "@prisma/client";
 import { getApiCalls } from "@/lib/api-calls";
 import Image from "next/image";
 import Pagination from "@/components/common/Pagination";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
-import NotAvailable from "@/components/pages/NotAvailable";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
 
@@ -259,7 +257,6 @@ const API: React.FC = () => {
   ]);
   const [totalPages, setTotalPages] = useState<number>(1);
   const { address, setAddress } = useContext(AddressContext);
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const [userActive, setUserActive] = useState(true);
   const inactivityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -352,13 +349,6 @@ const API: React.FC = () => {
   };
 
   useEffect(() => {
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
-
-  useEffect(() => {
     if (DEBUG) console.log("address", address);
     fetchApiCalls();
 
@@ -402,7 +392,6 @@ const API: React.FC = () => {
 
   return (
     <>
-      {isAvailable && (
         <section className="relative py-24">
           <picture className="pointer-events-none absolute inset-x-0 top-0 -z-10 dark:hidden">
             <Image
@@ -881,8 +870,6 @@ const API: React.FC = () => {
             </div>
           </div>
         </section>
-      )}
-      {!isAvailable && <NotAvailable />}
     </>
   );
 };

@@ -1,11 +1,13 @@
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+import { checkDatabaseUrl } from "./db-guard";
+
 
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
 
 function createPrismaClient() {
   const adapter = new PrismaPg({
-    connectionString: process.env.POSTGRES_PRISMA_URL,
+    connectionString: checkDatabaseUrl(process.env.POSTGRES_PRISMA_URL),
   });
   return new PrismaClient({ adapter });
 }

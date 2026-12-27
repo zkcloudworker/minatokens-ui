@@ -14,8 +14,6 @@ import {
   TimelineGroupStatus,
   TimelineItemStatus,
 } from "./TimeLine";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
-import NotAvailable from "@/components/pages/NotAvailable";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
 
@@ -39,15 +37,7 @@ export function isError(): boolean {
 
 const LaunchToken: React.FC = () => {
   const { state, dispatch } = useLaunchToken();
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const { address } = useContext(AddressContext);
-
-  useEffect(() => {
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
 
   function addLog(item: TimelineGroup) {
     dispatch({
@@ -148,7 +138,6 @@ const LaunchToken: React.FC = () => {
 
   return (
     <>
-      {isAvailable && (
         <>
           {state.tokenData && (
             <TokenProgress
@@ -167,8 +156,6 @@ const LaunchToken: React.FC = () => {
             <LaunchForm onLaunch={handleLaunchButtonClick} />
           )}
         </>
-      )}
-      {!isAvailable && <NotAvailable />}
     </>
   );
 };

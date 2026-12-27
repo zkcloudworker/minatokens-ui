@@ -6,14 +6,6 @@ import {
   MinaNetwork,
 } from "@silvana-one/api";
 
-export function getSiteType(): "nft" | "token" {
-  const type = process.env.NEXT_PUBLIC_SITE_TYPE;
-  if (type === undefined) throw new Error("NEXT_PUBLIC_SITE_TYPE is undefined");
-  if (type !== "nft" && type !== "token")
-    throw new Error("NEXT_PUBLIC_SITE_TYPE must be nft or token");
-  return type;
-}
-
 export function getChain():
   | "mina:mainnet"
   | "mina:devnet"
@@ -159,19 +151,12 @@ export function explorerTokenUrl(): string {
 }
 
 export function getSiteName(): string {
-  const type = getSiteType();
-  if (type === "nft") {
-    return "NFT Standard";
-  } else {
-    const chain = getChain();
-    switch (chain) {
-      case "mina:mainnet":
-        return "MinaTokens";
-      case "mina:devnet":
-      case "mina:testnet":
-        return "MinaTokens";
-      case "zeko:testnet":
-        return "ZekoTokens";
-    }
+  switch (getChain()) {
+    case "mina:mainnet":
+    case "mina:devnet":
+    case "mina:testnet":
+      return "MinaTokens";
+    case "zeko:testnet":
+      return "ZekoTokens";
   }
 }

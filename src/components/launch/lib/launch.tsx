@@ -10,7 +10,6 @@ import {
   getLaunchpadUrl,
   getPrismaChainName,
 } from "@/lib/chain";
-import { saveMesaPrivateKeysIfEnabled } from "@/lib/mesa/client";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { getSystemInfo } from "@/lib/system-info";
 import { debug } from "@/lib/debug";
@@ -40,8 +39,6 @@ import { waitForProveJob, waitForContractVerification } from "./mina-tx";
 import { deployTokenParams } from "@/lib/keys";
 import { log } from "@/lib/log";
 import { TokenMintTransactionParams } from "@silvana-one/api";
-const AURO_TEST = process.env.NEXT_PUBLIC_AURO_TEST === "true";
-const ADMIN_ADDRESS = process.env.NEXT_PUBLIC_ADMIN_PK;
 const chain = getChain();
 const DEBUG = debug();
 
@@ -131,13 +128,6 @@ export async function launchToken(params: {
   const { twitter, telegram, website, discord, instagram, facebook } = links;
   let likes = 0;
   log.error("launchToken: starting", { data });
-
-  if (AURO_TEST) {
-    if (ADMIN_ADDRESS === undefined) {
-      console.error("ADMIN_ADDRESS is not set");
-      return;
-    }
-  }
 
   startProcessUpdateRequests(updateTimeLineItemInternal);
 
@@ -270,7 +260,7 @@ export async function launchToken(params: {
     if (DEBUG) console.log("launchToken: Wallet Info:", walletInfo);
     const systemInfo = await getSystemInfo();
     if (DEBUG) console.log("launchToken: System Info:", systemInfo);
-    const adminPublicKey = AURO_TEST ? ADMIN_ADDRESS : adminAddress;
+    const adminPublicKey = adminAddress;
     if (!adminPublicKey) {
       updateTimelineItem({
         groupId: "verify",
@@ -659,49 +649,6 @@ export async function launchToken(params: {
         status: "success",
       },
     });
-
-    // Mesa upgrade: persist the generated contract private keys to the DB so
-    // verification keys can be redeployed after the Mesa upgrade. The JSON backup
-    // above has already downloaded. Fail-closed: if this throws (after retries),
-    // the outer catch halts the launch BEFORE deploy. No-op (and no key leaves
-    // the browser) unless NEXT_PUBLIC_MESA_TESTNET_SAVE_PRIVATE_KEYS is "true".
-    try {
-      const mesaWallet = adminPublicKey ?? address ?? null;
-      const mesaChain = getPrismaChainName();
-      await saveMesaPrivateKeysIfEnabled([
-        {
-          publicKey: tokenPublicKey,
-          privateKey: tokenPrivateKey,
-          walletAddress: mesaWallet,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "client",
-          context: { role: "token", symbol },
-        },
-        {
-          publicKey: adminContractPublicKey,
-          privateKey: adminContractPrivateKey,
-          walletAddress: mesaWallet,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "client",
-          context: { role: "admin", symbol },
-        },
-      ]);
-    } catch (error) {
-      updateTimelineItem({
-        groupId: "verify",
-        update: {
-          lineId: "privateKeysSaved",
-          content:
-            "Failed to save private keys to the database. Launch aborted — your downloaded JSON backup still has the keys. Please retry.",
-          status: "error",
-        },
-      });
-      throw error;
-    }
     setLikes((likes += 10));
     addLog({
       groupId: "deploy",

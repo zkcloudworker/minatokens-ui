@@ -11,7 +11,6 @@ import { checkAddress } from "@/lib/address";
 import { shortenString } from "@/lib/short";
 import { LaunchTokenData, MintAddress, TokenLinks } from "@/tokens/lib/token";
 import { MintAddressesModal } from "../modals/MintAddressesModal";
-import { checkAvailability, unavailableCountry } from "@/lib/availability";
 import { log } from "@/lib/log";
 import { generateImage } from "@/lib/ai";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
@@ -152,11 +151,6 @@ export function LaunchForm({
   const launchToken = async () => {
     if (!adminAddress) {
       await getAddress();
-      return;
-    }
-    if ((await checkAvailability({ address: adminAddress })) !== null) {
-      log.info("LaunchForm: not available", { adminAddress });
-      window.location.href = "/not-available";
       return;
     }
     log.info("LaunchForm: launching token", { adminAddress, symbol, name });
