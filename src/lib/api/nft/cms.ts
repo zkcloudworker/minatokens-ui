@@ -2,7 +2,6 @@ import "server-only";
 import assert from "assert";
 import { Chain as PrismaChain } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import Client from "mina-signer";
 import { CmsnftData } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { getChain, getPrismaChainName } from "@/lib/chain";
@@ -10,6 +9,7 @@ import { log as logtail } from "@/lib/server-log";
 import { getNftInfo } from "../info/nft-info";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { checkAddress } from "@/lib/address";
+import { checkCmsSignature } from "@/lib/cms-signature";
 
 const chain = getChain();
 const prismaChain = getPrismaChainName();
@@ -17,10 +17,6 @@ const log = logtail.with({
   service: "api",
   function: "cms",
   chain,
-});
-
-const client = new Client({
-  network: "testnet",
 });
 
 export interface CmsStoreNFTParams {
@@ -35,7 +31,8 @@ export interface CmsStoreNFTResponse {
 export interface CmsReadNFTParams {
   collectionAddress: string;
   nftName?: string;
-  signature?: string;
+  /** made by the user who saved the NFTs, the answer has only the NFTs of this user */
+  signature: string;
 }
 
 export interface CmsReadNFTResponse {
@@ -52,14 +49,6 @@ export interface CmsReserveNFTParams {
 export interface CmsReserveNFTResponse {
   reserved: boolean;
   nft: CmsnftData;
-}
-
-export interface CmsSignature {
-  data: string;
-  field: string;
-  scalar: string;
-  expiry: number;
-  publicKey: string;
 }
 
 export interface CmsStoreSignatureData {
@@ -85,79 +74,28 @@ export async function cmsStoreNFT(props: {
   name: ApiName;
   apiKeyAddress: string;
 }): Promise<ApiResponse<CmsStoreNFTResponse>> {
-  console.log("cmsStoreNFT", props);
   try {
     const { params, name, apiKeyAddress } = props;
     const { signature, nft } = params;
-    const signatureJson: CmsSignature = JSON.parse(signature);
-    if (
-      !signatureJson ||
-      !signatureJson.data ||
-      !signatureJson.field ||
-      !signatureJson.scalar ||
-      !signatureJson.expiry ||
-      !signatureJson.publicKey ||
-      typeof signatureJson.data !== "string" ||
-      typeof signatureJson.field !== "string" ||
-      typeof signatureJson.scalar !== "string" ||
-      typeof signatureJson.expiry !== "number" ||
-      typeof signatureJson.publicKey !== "string"
-    ) {
+    const signed = checkCmsSignature({ signature, chain });
+    if (!signed.ok) return { status: 400, json: { error: signed.error } };
+    if (!nft || typeof nft !== "object") {
       return {
         status: 400,
-        json: { error: "Invalid signature json" },
-      };
-    }
-    if (signatureJson.expiry < Date.now()) {
-      return {
-        status: 400,
-        json: { error: "Signature expired" },
+        json: { error: "Invalid NFT data" },
       };
     }
 
-    const signatureData: CmsStoreSignatureData = JSON.parse(signatureJson.data);
-    if (
-      !signatureData ||
-      !signatureData.nft ||
-      !signatureData.expiry ||
-      typeof signatureData.nft !== "object" ||
-      typeof signatureData.expiry !== "number"
-    ) {
-      return {
-        status: 400,
-        json: { error: "Invalid signature data" },
-      };
-    }
-
-    if (signatureData.expiry !== signatureJson.expiry) {
-      return {
-        status: 400,
-        json: { error: "Invalid signature expiry" },
-      };
-    }
-
-    // Compare signatureData.nft and nft using deep equality check that ignores property order
+    // Compare the signed NFT and nft using deep equality check that ignores property order
 
     try {
-      assert.deepStrictEqual(signatureData.nft, nft);
+      assert.deepStrictEqual(signed.data.nft, nft);
     } catch (error) {
       return {
         status: 400,
         json: {
           error: "NFT data in signature does not match provided NFT data",
         },
-      };
-    }
-
-    const isValid = client.verifyMessage({
-      data: signatureJson.data,
-      signature: { field: signatureJson.field, scalar: signatureJson.scalar },
-      publicKey: signatureJson.publicKey,
-    });
-    if (!isValid) {
-      return {
-        status: 400,
-        json: { error: "Invalid signature" },
       };
     }
 
@@ -178,7 +116,7 @@ export async function cmsStoreNFT(props: {
         json: { error: "Collection not found" },
       };
     }
-    if (collectionInfo?.collection?.creator !== signatureJson?.publicKey) {
+    if (collectionInfo?.collection?.creator !== signed.publicKey) {
       return {
         status: 400,
         json: {
@@ -192,6 +130,7 @@ export async function cmsStoreNFT(props: {
       data: {
         ...nft,
         chain: prismaChain as PrismaChain,
+        createdBy: signed.publicKey,
         traits: nft.traits ? JSON.stringify({ traits: nft.traits }) : undefined,
         mintStart: nft.mintStart ? new Date(nft.mintStart) : undefined,
         mintEnd: nft.mintEnd ? new Date(nft.mintEnd) : undefined,
@@ -222,118 +161,36 @@ export async function cmsReadNFT(props: {
   try {
     const { params, name, apiKeyAddress } = props;
     const { collectionAddress, nftName, signature } = params;
-    let isSigned = false;
-    if (signature) {
-      const signatureJson: CmsSignature = JSON.parse(signature);
-      if (
-        !signatureJson ||
-        !signatureJson.data ||
-        !signatureJson.field ||
-        !signatureJson.scalar ||
-        !signatureJson.expiry ||
-        !signatureJson.publicKey ||
-        typeof signatureJson.data !== "string" ||
-        typeof signatureJson.field !== "string" ||
-        typeof signatureJson.scalar !== "string" ||
-        typeof signatureJson.expiry !== "number" ||
-        typeof signatureJson.publicKey !== "string"
-      ) {
-        return {
-          status: 400,
-          json: { error: "Invalid signature json" },
-        };
-      }
-      if (signatureJson.expiry < Date.now()) {
-        return {
-          status: 400,
-          json: { error: "Signature expired" },
-        };
-      }
-
-      const signatureData: CmsReadSignatureData = JSON.parse(
-        signatureJson.data
-      );
-      if (
-        !signatureData ||
-        !signatureData.collectionAddress ||
-        !signatureData.expiry ||
-        typeof signatureData.collectionAddress !== "string" ||
-        typeof signatureData.expiry !== "number"
-      ) {
-        return {
-          status: 400,
-          json: { error: "Invalid signature data" },
-        };
-      }
-
-      if (signatureData.expiry !== signatureJson.expiry) {
-        return {
-          status: 400,
-          json: { error: "Invalid signature expiry" },
-        };
-      }
-
-      if (signatureData.collectionAddress !== collectionAddress) {
-        return {
-          status: 400,
-          json: { error: "Invalid collection address" },
-        };
-      }
-
-      if (signatureData.nftName && signatureData.nftName !== nftName) {
-        return {
-          status: 400,
-          json: { error: "Invalid NFT name" },
-        };
-      }
-
-      const isValid = client.verifyMessage({
-        data: signatureJson.data,
-        signature: { field: signatureJson.field, scalar: signatureJson.scalar },
-        publicKey: signatureJson.publicKey,
-      });
-      if (!isValid) {
-        return {
-          status: 400,
-          json: { error: "Invalid signature" },
-        };
-      }
-
-      await initBlockchain({ chain });
-      if (!checkAddress(collectionAddress)) {
-        return {
-          status: 400,
-          json: { error: "Invalid collection address" },
-        };
-      }
-
-      const collectionInfo = await getNftInfo({
-        collectionAddress,
-      });
-      if (!collectionInfo) {
-        return {
-          status: 400,
-          json: { error: "Collection not found" },
-        };
-      }
-      if (collectionInfo?.collection?.creator !== signatureJson?.publicKey) {
-        return {
-          status: 400,
-          json: {
-            error:
-              "The creator of the collection is not the same as the person who signed the message",
-          },
-        };
-      }
-      isSigned = true;
+    if (!signature) {
+      return {
+        status: 401,
+        json: {
+          error: "The signature of the user who saved the NFTs is required",
+        },
+      };
+    }
+    const signed = checkCmsSignature({ signature, chain });
+    if (!signed.ok) return { status: 401, json: { error: signed.error } };
+    if (signed.data.collectionAddress !== collectionAddress) {
+      return {
+        status: 400,
+        json: { error: "Invalid collection address" },
+      };
+    }
+    if (signed.data.nftName && signed.data.nftName !== nftName) {
+      return {
+        status: 400,
+        json: { error: "Invalid NFT name" },
+      };
     }
 
     const savedNfts = await prisma.nFTCMS.findMany({
       where: {
         collectionAddress,
         chain: prismaChain as PrismaChain,
+        // only the user who saved an NFT can read it
+        createdBy: signed.publicKey,
         ...(nftName ? { name: nftName } : {}),
-        // TODO: add on mainnet launch mintDate range filter using mintStart and mintEnd and isSigned
       },
     });
 

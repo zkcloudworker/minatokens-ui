@@ -261,6 +261,7 @@ model NFTCMS {
   id          Int      @id @default(autoincrement())
   chain       Chain
   collectionAddress String
+  createdBy   String
   symbol      String?
   name        String
   metadataVerificationKeyHash String?
