@@ -17,6 +17,13 @@ function hostHash(host: string): string {
     .digest("hex");
 }
 
+/** True if the address belongs to the database from before the Mesa upgrade. */
+export function isOldDatabase(url: string): boolean {
+  return (
+    URL.canParse(url) && BLOCKED_HOSTS.includes(hostHash(new URL(url).hostname))
+  );
+}
+
 /**
  * Returns the database address if it may be used, and throws otherwise.
  * The error never contains the address, because it includes the password.
