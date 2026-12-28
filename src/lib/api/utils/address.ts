@@ -3,7 +3,7 @@ import { PublicKey, PrivateKey } from "o1js";
 
 export function checkAddress(address: string | undefined): boolean {
   if (!address || typeof address !== "string") {
-    console.error("checkAddress params are invalid:", address);
+    console.error("checkAddress: the address is not a string");
     return false;
   }
   try {
@@ -18,7 +18,8 @@ export function checkAddress(address: string | undefined): boolean {
     }
     return true;
   } catch (error) {
-    console.error("checkAddress catch", { address, error });
+    // without the value: it can be a private key, pasted by mistake
+    console.error("checkAddress: cannot decode the address");
     return false;
   }
 }

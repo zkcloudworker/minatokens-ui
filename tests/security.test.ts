@@ -5,7 +5,7 @@ import { canOptimizeImage } from "@/lib/arweave-url";
 import { clientIpKey } from "@/lib/client-ip";
 import { imageType } from "@/lib/image-type";
 import { isMetadataReceipt, metadataReceipt } from "@/lib/metadata-receipt";
-import { withoutPrivateKeys } from "@/lib/private-keys";
+import { hasPrivateKey, withoutPrivateKeys } from "@/lib/private-keys";
 import { isPublicHttpsUrl } from "@/lib/public-url";
 import {
   addressList,
@@ -67,6 +67,64 @@ describe("withoutPrivateKeys", () => {
   it("keeps everything else, also a long text with a similar part", () => {
     const value = { proverPayload: `{"a":"x${KEY}y"}`, none: null, no: undefined };
     assert.deepEqual(withoutPrivateKeys(value), value);
+  });
+});
+
+describe("hasPrivateKey", () => {
+  it("finds a key at any depth, in a text and in a name", () => {
+    for (const value of [
+      KEY,
+      `my key is ${KEY}.`,
+      JSON.stringify({ traits: [{ key: "a", value: KEY }] }),
+      { nftData: { list: [{ note: KEY }] } },
+      { [KEY]: 1 },
+    ])
+      assert.equal(hasPrivateKey(value), true);
+  });
+
+  it("accepts everything else", () => {
+    for (const value of [
+      undefined,
+      null,
+      5,
+      7n,
+      new Date(),
+      ADDRESS,
+      `x${KEY}y`,
+      { name: "EK", addressPrivateKey: undefined, list: [ADDRESS] },
+    ])
+      assert.equal(hasPrivateKey(value), false);
+  });
+});
+
+describe("the database", () => {
+  it("refuses every query with a private key, before it is sent", async () => {
+    // nothing listens there, so a query that is not refused fails in another way
+    process.env.POSTGRES_PRISMA_URL = "postgresql://none:none@127.0.0.1:1/none";
+    const { prisma } = await import("@/lib/db");
+    const refused = /must not get into the database/;
+    const nft = {
+      chain: "mina_devnet" as const,
+      collectionAddress: ADDRESS,
+      createdBy: ADDRESS,
+      name: "NFT",
+      imageURL: "ipfs",
+    };
+    await assert.rejects(
+      async () => prisma.nFTCMS.create({ data: { ...nft, description: KEY } }),
+      refused
+    );
+    await assert.rejects(
+      async () =>
+        prisma.nFTCMS.createMany({
+          data: [nft, { ...nft, nftData: JSON.stringify({ key: KEY }) }],
+        }),
+      refused
+    );
+    await assert.rejects(
+      async () => prisma.nFTCMS.create({ data: nft }),
+      (error: Error) => !refused.test(error.message)
+    );
   });
 });
 

@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { Logger } from "@logtail/next";
+import { hasPrivateKey } from "@/lib/private-keys";
 import { REDACTED_FIELDS } from "@/lib/server-log";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { rateLimit } from "../rate-limit";
@@ -209,6 +210,12 @@ function apiHandlerInternal<T, V>(params: {
         req.body && typeof req.body === "object" && !Array.isArray(req.body)
           ? req.body
           : {};
+      // these requests never need a key, and their values get into logs or the database
+      if (/^(info|cms|activity):/.test(name) && hasPrivateKey(params)) {
+        return await reply(400, {
+          error: "This request must not contain a private key",
+        });
+      }
       if (name === "token:launch" && params.uri?.imageBase64) {
         if (typeof params.uri?.imageBase64 !== "string") {
           return await reply(400, {
