@@ -14,7 +14,6 @@ import { TransactionStoreProvider } from "@/context/tx-provider";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
-import Script from "next/script";
 
 if (typeof window !== "undefined") {
   // Import the script only on the client side
@@ -65,16 +64,6 @@ export default function RootLayout({
           </SearchProvider>
           <Analytics />
           <SpeedInsights />
-          <Script
-            id="ze-snippet"
-            src="https://static.zdassets.com/ekr/snippet.js?key=4ea5acb7-4afc-49af-9820-e1576d7580ee"
-            crossOrigin="anonymous"
-            strategy="afterInteractive"
-            async
-            defer
-            data-cfasync="false"
-            referrerPolicy="origin"
-          />
         </body>
       </html>
     </>
