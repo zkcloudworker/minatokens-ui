@@ -3,7 +3,7 @@ import { getChain } from "./chain";
 import { blockberryUrl } from "./blockberry";
 const { BLOCKBERRY_API } = process.env;
 const chain = getChain();
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "blockberry-tokens",
   chain,

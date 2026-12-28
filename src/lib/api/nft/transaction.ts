@@ -3,7 +3,8 @@ import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PublicKey, UInt64, Mina, TokenId, PrivateKey } from "o1js";
 import {
   buildNftTransaction,
@@ -11,7 +12,6 @@ import {
   LAUNCH_FEE,
   TRANSACTION_FEE,
 } from "@silvana-one/abi";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import {
   NftTransaction,
   NftTransactions,
@@ -50,7 +50,7 @@ export async function nftTransaction(props: {
     const txType = txParams.txType;
     if (DEBUG) console.log("NFT transaction", name, txParams);
     if (DEBUG) console.log("chain", chain);
-    await initBlockchain();
+    await initBlockchain({ chain });
     const FEE = txType === "nft:mint" ? LAUNCH_FEE : TRANSACTION_FEE;
 
     if (!checkAddress(txParams.sender)) {

@@ -3,7 +3,7 @@ import { initBlockchain, accountBalanceMina } from "@silvana-one/mina-utils";
 import { Mina } from "o1js";
 import { getChain, getPrismaChainName } from "./chain";
 import { debug } from "./debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { recordActivity } from "./activity";
 import { ActivityType, Chain } from "@prisma/client";
 import { ActivityData } from "./activity-types";
@@ -46,7 +46,7 @@ export async function sendTransaction(
     await initBlockchain({ chain });
     const tx = Mina.Transaction.fromJSON(JSON.parse(transaction));
     const txSent = await tx.safeSend();
-    if (txSent.status == "pending") {
+    if (txSent.status === "pending") {
       if (DEBUG)
         console.log(`tx sent: hash: ${txSent.hash} status: ${txSent.status}`);
 

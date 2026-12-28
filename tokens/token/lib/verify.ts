@@ -1,16 +1,15 @@
 "use server";
-import { fetchMinaAccount } from "@silvana-one/mina-utils";
-import { initBlockchain } from "@/lib/blockchain";
+import { fetchMinaAccount, initBlockchain } from "@silvana-one/mina-utils";
 import { FungibleToken } from "@silvana-one/token";
 import { Mina, PublicKey, TokenId, fetchAccount } from "o1js";
 import { TokenInfo, DeployedTokenInfo } from "./token";
 import { getTokenState } from "./state";
 import { algoliaWriteToken } from "@/lib/algolia";
 import { getChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
-const chainId = getChain();
+import { log as logtail } from "@/lib/server-log";
+const chain = getChain();
 const log = logtail.with({
-  chainId,
+  chain,
   service: "verify",
 });
 
@@ -37,7 +36,7 @@ export async function verifyFungibleTokenState(params: {
     status,
   } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     const tokenContractPublicKey = PublicKey.fromBase58(tokenContractAddress);
     const adminContractPublicKey = PublicKey.fromBase58(adminContractAddress);
     const adminPublicKey = PublicKey.fromBase58(adminAddress);
@@ -133,7 +132,7 @@ export async function verifyFungibleTokenState(params: {
       ...tokenState.tokenState,
       created,
       updated,
-      chain: chainId,
+      chain,
       rating,
       status,
     };
@@ -161,7 +160,7 @@ export async function verifyFungibleTokenState(params: {
 // }): Promise<{ success: boolean; balance?: number; error?: string }> {
 //   const { tokenContractAddress, address } = params;
 //   try {
-//     await initBlockchain();
+//     await initBlockchain({ chain });
 //     const tokenContractPublicKey = PublicKey.fromBase58(tokenContractAddress);
 //     const publicKey = PublicKey.fromBase58(address);
 //     const tokenContract = new FungibleToken(tokenContractPublicKey);

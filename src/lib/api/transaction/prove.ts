@@ -26,7 +26,7 @@ import {
   NFTTradeActivityData,
 } from "@/lib/activity-types";
 const chain = getChain();
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "transaction",
   chain,

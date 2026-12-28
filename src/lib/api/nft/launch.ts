@@ -3,7 +3,8 @@ import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PrivateKey, PublicKey, UInt64, Mina, UInt8 } from "o1js";
 import {
   buildNftCollectionLaunchTransaction,
@@ -18,14 +19,13 @@ import {
   TokenTransaction,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import { checkAddress, checkPrivateKey } from "../utils/address";
 import { debug } from "@/lib/debug";
 import { getWallet, getChain } from "@/lib/chain";
 import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "nft:launch",
   chain: getChain(),
@@ -51,7 +51,7 @@ export async function launchNftCollection(props: {
   if (DEBUG) console.log("Deploying token", params);
   console.log("chain", chain);
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     params.symbol = symbol;
     params.url = url;
 

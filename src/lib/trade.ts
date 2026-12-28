@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getPrismaChainName, getChain } from "./chain";
 import { recordActivity } from "./activity";
 import { TradeActivityData } from "./activity-types";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 
 const prismaChainName = getPrismaChainName();
 const chain = getChain();

@@ -3,10 +3,9 @@ import { ApiName, ApiResponse } from "./api-types";
 import { APIKey } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { SignJWT } from "jose";
-import formData from "form-data";
 import { checkAddress } from "./utils/address";
 import { getBlockberryScamInfo } from "../blockberry-tokens";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
 const chain = getChain();
 const log = logtail.with({
@@ -465,12 +464,12 @@ async function sendEmail(params: { email: string; jwt: string }) {
     throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
   }
   const { email, jwt } = params;
-  const form = new formData();
+  const form = new FormData();
   form.append("from", "MinaTokens API <api@silvana.one>");
   form.append("to", email);
   form.append("subject", "Your MinaTokens API Key");
   form.append("template", "API key");
-  form.append("h:X-Mailgun-Variables", `{"jwt": "${jwt}"}`);
+  form.append("h:X-Mailgun-Variables", JSON.stringify({ jwt }));
 
   const response = await fetch(MAILGUN_API_ENDPOINT, {
     method: "POST",
@@ -478,9 +477,8 @@ async function sendEmail(params: { email: string; jwt: string }) {
       Authorization: `Basic ${Buffer.from(
         `api:${MAILGUN_API_SEND_KEY}`
       ).toString("base64")}`,
-      ...form.getHeaders(),
     },
-    body: Uint8Array.from(form.getBuffer()),
+    body: form,
   });
   if (!response.ok) {
     console.error(`Failed to send email: ${response.statusText}`);
@@ -494,7 +492,7 @@ async function sendSubscriptionEmail(params: { email: string }) {
     throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
   }
   const { email } = params;
-  const form = new formData();
+  const form = new FormData();
   form.append("from", "MinaTokens <news@silvana.one>");
   form.append("to", email);
   form.append("subject", "Thank you for subscribing to MinaTokens news");
@@ -506,9 +504,8 @@ async function sendSubscriptionEmail(params: { email: string }) {
       Authorization: `Basic ${Buffer.from(
         `api:${MAILGUN_API_SEND_KEY}`
       ).toString("base64")}`,
-      ...form.getHeaders(),
     },
-    body: Uint8Array.from(form.getBuffer()),
+    body: form,
   });
   if (!response.ok) {
     console.error(`Failed to send subscription email: ${response.statusText}`);
@@ -522,12 +519,12 @@ async function sendErrorEmail(params: { email: string; address: string }) {
     throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
   }
   const { email, address } = params;
-  const form = new formData();
+  const form = new FormData();
   form.append("from", "MinaTokens API <api@silvana.one>");
   form.append("to", email);
   form.append("subject", "Your MinaTokens API Key cannot be generated");
   form.append("template", "API key error");
-  form.append("h:X-Mailgun-Variables", `{"address": "${address}"}`);
+  form.append("h:X-Mailgun-Variables", JSON.stringify({ address }));
 
   const response = await fetch(MAILGUN_API_ENDPOINT, {
     method: "POST",
@@ -535,9 +532,8 @@ async function sendErrorEmail(params: { email: string; address: string }) {
       Authorization: `Basic ${Buffer.from(
         `api:${MAILGUN_API_SEND_KEY}`
       ).toString("base64")}`,
-      ...form.getHeaders(),
     },
-    body: Uint8Array.from(form.getBuffer()),
+    body: form,
   });
   if (!response.ok) {
     console.error(`Failed to send error email: ${response.statusText}`);

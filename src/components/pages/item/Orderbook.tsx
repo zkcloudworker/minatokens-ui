@@ -57,9 +57,10 @@ export function OrderbookTab({
             ({
               amount: Number(offer.amount) / 10 ** decimals,
               price: Number(offer.price) / 10 ** 9,
+              chainPrice: Number(offer.price),
               address: offer.offerAddress,
               type: "offer",
-            } as Order)
+            } satisfies Order)
         )
         .sort((a, b) => a.price - b.price);
       setOffers(offers.filter((offer) => offer.amount > 0 && offer.price > 0));
@@ -72,9 +73,10 @@ export function OrderbookTab({
                 10 ** decimals /
                 (tab === "orderbook" ? Number(bid.price) / 10 ** 9 : 1),
               price: Number(bid.price) / 10 ** 9,
+              chainPrice: Number(bid.price),
               address: bid.bidAddress,
               type: "bid",
-            } as Order)
+            } satisfies Order)
         )
         .sort((a, b) => b.price - a.price);
       setBids(bids.filter((bid) => bid.amount > 0 && bid.price > 0));
@@ -96,6 +98,7 @@ export function OrderbookTab({
           ) {
             if (info.json.amount !== 0) {
               offers[i].price = info.json.price / 10 ** 9;
+              offers[i].chainPrice = info.json.price;
               offers[i].amount = info.json.amount / 10 ** decimals;
             } else {
               offers.splice(i, 1);
@@ -123,6 +126,7 @@ export function OrderbookTab({
           ) {
             if (info.json.amount !== 0) {
               bids[i].price = info.json.price / 10 ** 9;
+              bids[i].chainPrice = info.json.price;
               bids[i].amount =
                 info.json.amount /
                 10 ** decimals /
@@ -153,6 +157,7 @@ export function OrderbookTab({
               ? "token:offer:withdraw"
               : "token:bid:withdraw",
           amount: order.amount * 10 ** decimals,
+          price: order.chainPrice,
           tokenAddress,
           sender: tokenState?.adminAddress,
           offerAddress: order.type === "offer" ? order.address : undefined,

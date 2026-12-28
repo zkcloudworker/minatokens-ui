@@ -372,7 +372,8 @@ export async function launchToken(params: {
       groupId: "verify",
       update: messages.o1js,
     });
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const libPromise = loadLib(updateTimelineItem, "verify");
     updateTimelineItem({
       groupId: "verify",
@@ -533,7 +534,8 @@ export async function launchToken(params: {
       });
     }
     if (isError()) return;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
 
     let waitForArweaveImageTxPromise = undefined;
     if (imageHash) {
@@ -649,7 +651,8 @@ export async function launchToken(params: {
         status: "success",
       },
     });
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     addLog({
       groupId: "deploy",
       status: "waiting",
@@ -702,7 +705,8 @@ export async function launchToken(params: {
       await stopProcessUpdateRequests();
       return;
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const deployJobId = deployResult.jobId;
 
     const txIncluded = await waitForProveJob({
@@ -730,7 +734,8 @@ export async function launchToken(params: {
       log.error("launchToken: transaction not included", { txIncluded });
       return;
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const contractVerified = await waitForContractVerification({
       tokenAddress: tokenPublicKey,
       adminContractAddress: adminContractPublicKey,
@@ -781,7 +786,8 @@ export async function launchToken(params: {
     if (DEBUG) {
       console.log("Minting tokens", mintItems);
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     log.info("launchToken: minting tokens", { mintItems });
     let price = 10000;
 
@@ -953,7 +959,8 @@ export async function apiTokenTransaction(params: {
       while (!showMintStatistics(tokensToMint) && !isError()) {
         await sleep(10000);
       }
-      setLikes((likes += 10));
+      likes += 10;
+      setLikes(likes);
 
       await Promise.all(mintPromises);
       const statistics = getMintStatistics();
@@ -981,11 +988,14 @@ export async function apiTokenTransaction(params: {
         },
       });
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     if (waitForArweaveImageTxPromise) await waitForArweaveImageTxPromise;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     await waitForArweaveMetadataTxPromise;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
 
     const duration = 10 * 1000; // 10 seconds
     const end = Date.now() + duration;

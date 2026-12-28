@@ -5,7 +5,7 @@ import { ExportActivitiesForAirdropParams } from "@/lib/activity-types";
 import { ApiResponse } from "@/lib/api/api-types";
 import { ActivityType } from "@prisma/client";
 import { convertToPrismaChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 
 const log = logtail.with({
   service: "activity:export",

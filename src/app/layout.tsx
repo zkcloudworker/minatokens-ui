@@ -1,8 +1,6 @@
 "use client";
 
 import "@/public/styles/style.css";
-import "swiper/css";
-// import "swiper/css/pagination";
 // import "tippy.js/dist/tippy.css";
 //import "react-modal-video/css/modal-video.css";
 import TokenHeader from "@/components/headers/TokenHeader";

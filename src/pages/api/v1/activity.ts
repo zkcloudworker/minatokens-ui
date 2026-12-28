@@ -3,7 +3,7 @@ import { apiHandler } from "@/lib/api/api";
 import { UserActivity } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { ApiResponse } from "@/lib/api/api-types";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 
 const log = logtail.with({
   service: "activity:query",

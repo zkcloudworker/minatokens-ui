@@ -1,13 +1,14 @@
 "use server";
 import { Mina, PublicKey, Bool, Struct, UInt8 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { ApiResponse } from "../api-types";
 import { checkAddress } from "./address";
 import { getChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
+const chain = getChain();
 const log = logtail.with({
   service: "symbol",
-  chain: getChain(),
+  chain,
 });
 
 class FungibleTokenState extends Struct({
@@ -36,7 +37,7 @@ export async function getTokenSymbolAndAdmin(params: {
 }): Promise<ApiResponse<TokenSymbolAndAdmin>> {
   const { tokenAddress } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     if (!checkAddress(tokenAddress)) {
       return {
         status: 400,

@@ -3,7 +3,8 @@ import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PrivateKey, PublicKey, Mina } from "o1js";
 import { buildTokenLaunchTransaction, LAUNCH_FEE } from "@silvana-one/abi";
 import {
@@ -13,14 +14,13 @@ import {
   LaunchTokenBondingCurveAdminParams,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import { checkAddress, checkPrivateKey } from "../utils/address";
 import { debug } from "@/lib/debug";
 import { getWallet, getChain } from "@/lib/chain";
 import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "token",
@@ -43,7 +43,7 @@ export async function deployToken(props: {
   if (DEBUG) console.log("Deploying token", params);
   console.log("chain", chain);
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (params.nonce && typeof params.nonce !== "number") {
       return {

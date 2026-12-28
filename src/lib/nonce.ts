@@ -1,30 +1,25 @@
 "use server";
 import {
-  getNonce,
   fetchMinaAccount,
+  getAccountNonce as getNonceWithPending,
   initBlockchain,
 } from "@silvana-one/mina-utils";
 import { Mina, PublicKey } from "o1js";
 import { getChain } from "./chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "nonce",
   chain,
 });
 
-const BLOCKBERRY_API = process.env.BLOCKBERRY_API;
-
+/**
+ * The nonce of the next transaction, with the transactions that wait in the mempool.
+ * The Mina node is asked first; Blockberry is optional and only raises the result.
+ */
 export async function getAccountNonce(
   account: string
 ): Promise<number | undefined> {
-  if (BLOCKBERRY_API === undefined)
-    throw new Error("BLOCKBERRY_API is undefined");
-  const blockberryNoncePromise = getNonce({
-    account,
-    blockBerryApiKey: BLOCKBERRY_API,
-    chain: chain === "mina:mainnet" ? "mainnet" : "devnet",
-  });
   await initBlockchain({ chain });
   const publicKey = PublicKey.fromBase58(account);
   await fetchMinaAccount({ publicKey });
@@ -32,10 +27,10 @@ export async function getAccountNonce(
     log.error("getAccountNonce: account not found", { account });
     return undefined;
   }
-  const senderNonce = Number(Mina.getAccount(publicKey).nonce.toBigint());
-  const blockberryNonce = (await blockberryNoncePromise).nonce ?? -1;
-  const nonce = Math.max(senderNonce, blockberryNonce + 1);
-  if (nonce > senderNonce)
-    log.info(`Nonce changed from ${senderNonce} to ${nonce} for ${account}`);
-  return nonce;
+  return getNonceWithPending({
+    account,
+    chain,
+    blockBerryApiKey: process.env.BLOCKBERRY_API,
+    verbose: false,
+  });
 }

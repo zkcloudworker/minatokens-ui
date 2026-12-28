@@ -354,9 +354,10 @@ export default function TokenList({
               : ({
                 amount: Number(rawOffer.amount) / 10 ** decimals,
                 price: Number(rawOffer.price) / 10 ** 9,
+                chainPrice: Number(rawOffer.price),
                 address: rawOffer.offerAddress,
                 type: "offer",
-              } as Order);
+              } satisfies Order);
 
           if (offer) setOffer(address, offer);
         }
@@ -377,9 +378,10 @@ export default function TokenList({
               : ({
                 amount: Number(rawBid.amount) / 10 ** decimals,
                 price: Number(rawBid.price) / 10 ** 9,
+                chainPrice: Number(rawBid.price),
                 address: rawBid.bidAddress,
                 type: "bid",
-              } as Order);
+              } satisfies Order);
           if (bid) setBid(address, bid);
           setIsPriceLoaded(address, true);
         }
@@ -546,13 +548,13 @@ export default function TokenList({
                             onClick={() => setNumberOfItems(elm)}
                             key={i}
                             className={
-                              numberOfItems == elm
+                              numberOfItems === elm
                                 ? "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm text-jacarta-700 transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                                 : "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                             }
                           >
                             {elm}
-                            {numberOfItems == elm && (
+                            {numberOfItems === elm && (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
                                 viewBox="0 0 24 24"

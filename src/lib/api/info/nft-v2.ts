@@ -11,14 +11,14 @@ import {
   UInt64,
   UInt32,
 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { checkAddress } from "../utils/address";
 import { NftV2RequestAnswer, NftRequestParams } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { algoliasearch } from "algoliasearch";
 import { getChain, type SupportedChain } from "@/lib/chain";
 
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "nft-info-v2",
@@ -75,7 +75,7 @@ export async function getNFTState(props: {
     };
   }
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     const contractPublicKey = PublicKey.fromBase58(collectionAddress);
     const nftPublicKey = PublicKey.fromBase58(nftAddress);
     const tokenId = TokenId.derive(contractPublicKey);

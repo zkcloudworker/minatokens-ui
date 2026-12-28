@@ -2,7 +2,7 @@
 import { UserActivity, ActivityType, Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getPrismaChainName } from "./chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import {
   RecordActivityParams,
   ConfirmActivityParams,

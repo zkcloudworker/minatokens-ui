@@ -43,7 +43,7 @@ export function Socials({ icon, svgPath }: { icon: string; svgPath: string }) {
         className="h-12 w-12 fill-jacarta-300 group-hover:fill-accent dark:group-hover:fill-white"
         role="img"
         xmlns="http://www.w3.org/2000/svg"
-        viewBox={icon == "discord" ? "0 0 640 512" : "0 0 512 512"}
+        viewBox={icon === "discord" ? "0 0 640 512" : "0 0 512 512"}
       >
         <path d={svgPath}></path>
       </svg>
@@ -120,9 +120,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
           : ({
             amount: Number(offers[0].amount) / 10 ** (item?.decimals ?? 9),
             price: Number(offers[0].price) / 10 ** 9,
+            chainPrice: Number(offers[0].price),
             address: offers[0].offerAddress,
             type: "offer",
-          } as Order);
+          } satisfies Order);
 
       if (offer) setOffer(offer);
       const bid: Order | null =
@@ -131,9 +132,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
           : ({
             amount: Number(bids[0].amount) / 10 ** (item?.decimals ?? 9),
             price: Number(bids[0].price) / 10 ** 9,
+            chainPrice: Number(bids[0].price),
             address: bids[0].bidAddress,
             type: "bid",
-          } as Order);
+          } satisfies Order);
       if (bid) setBid(bid);
       setIsPriceLoaded(true);
     };

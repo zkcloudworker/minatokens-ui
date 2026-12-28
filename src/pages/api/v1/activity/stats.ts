@@ -4,7 +4,7 @@ import { getActivityStats } from "@/lib/activity";
 import { GetActivityStatsParams, ActivityStats } from "@/lib/activity-types";
 import { ApiResponse } from "@/lib/api/api-types";
 import { convertToPrismaChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 
 const log = logtail.with({
   service: "activity:stats",

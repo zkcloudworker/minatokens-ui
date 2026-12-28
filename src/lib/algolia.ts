@@ -7,7 +7,7 @@ import { getChain, getAlgoliaChain } from "./chain";
 const chain = getChain();
 const algoliaChain = getAlgoliaChain();
 import { debug } from "./debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "algolia",
   chain,

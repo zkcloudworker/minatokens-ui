@@ -2,7 +2,7 @@
 import OpenAI from "openai";
 import { RateLimiterRedis } from "rate-limiter-flexible";
 import Redis from "ioredis";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "./chain";
 const chain = getChain();
 const log = logtail.with({

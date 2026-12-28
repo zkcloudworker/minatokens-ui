@@ -1,7 +1,7 @@
 "use server";
 import { getChain } from "./chain";
 import { blockberryUrl } from "./blockberry";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   chain,

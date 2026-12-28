@@ -3,7 +3,7 @@ import Arweave from "arweave";
 import { debug } from "@/lib/debug";
 import { getChain } from "@/lib/chain";
 const chain = getChain();
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "arweave",
   chain,

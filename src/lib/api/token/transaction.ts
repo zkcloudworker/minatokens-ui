@@ -3,11 +3,11 @@ import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { checkLimit } from "@/lib/limit";
 import { PublicKey, UInt64, Mina, TokenId, PrivateKey } from "o1js";
 import { buildTokenTransaction, TRANSACTION_FEE } from "@silvana-one/abi";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import {
   TokenTransaction,
   TokenTransactions,
@@ -30,7 +30,7 @@ import { debug } from "@/lib/debug";
 import { getWallet, getChain } from "@/lib/chain";
 import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "api:token:transaction",
@@ -212,7 +212,7 @@ export async function tokenTransaction(props: {
     >;
     if (DEBUG) console.log("Token transaction", name, txParams);
     if (DEBUG) console.log("chain", chain);
-    await initBlockchain();
+    await initBlockchain({ chain });
     const FEE = txType === "token:mint" ? MINT_FEE : TRANSFER_FEE;
 
     if (!checkAddress(txParams.sender)) {

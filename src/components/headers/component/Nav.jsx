@@ -10,7 +10,7 @@ export default function Nav() {
         <Link
           href="/launch"
           className={`flex items-center justify-between py-3.5 font-display text-base  ${
-            "/launch".split("/")[1] == pathname.split("/")[1]
+            "/launch".split("/")[1] === pathname.split("/")[1]
               ? "text-accent dark:text-accent"
               : "text-jacarta-700 dark:text-white"
           }  hover:text-accent focus:text-accent dark:hover:text-accent dark:focus:text-accent lg:px-5`}
@@ -23,7 +23,7 @@ export default function Nav() {
             <Link
               href="/explore"
               className={`flex items-center justify-between py-3.5 font-display text-base  ${
-                "/explore".split("/")[1] == pathname.split("/")[1]
+                "/explore".split("/")[1] === pathname.split("/")[1]
                   ? "text-accent dark:text-accent"
                   : "text-jacarta-700 dark:text-white"
               }  hover:text-accent focus:text-accent dark:hover:text-accent dark:focus:text-accent lg:px-5`}
@@ -36,7 +36,7 @@ export default function Nav() {
             <Link
               href="/api"
               className={`flex items-center justify-between py-3.5 font-display text-base  ${
-                "/api".split("/")[1] == pathname.split("/")[1]
+                "/api".split("/")[1] === pathname.split("/")[1]
                   ? "text-accent dark:text-accent"
                   : "text-jacarta-700 dark:text-white"
               }  hover:text-accent focus:text-accent dark:hover:text-accent dark:focus:text-accent lg:px-5`}

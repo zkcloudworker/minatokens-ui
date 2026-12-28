@@ -1,6 +1,6 @@
 "use server";
 import { Mina, PublicKey, Bool, TokenId, Struct, UInt8 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import {
   TokenState,
   TokenInfoRequestParams,
@@ -29,7 +29,7 @@ import {
   getBid,
 } from "../../trade";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
 const chain = getChain();
 const log = logtail.with({
@@ -57,7 +57,7 @@ export async function balance(props: {
   const { tokenAddress, address } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!address || !checkAddress(address)) {
       return {
@@ -270,7 +270,7 @@ export async function offerInfo(
   const { tokenAddress, offerAddress } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!offerAddress || !checkAddress(offerAddress)) {
       return {
@@ -363,7 +363,7 @@ export async function bidInfo(
   const { tokenAddress, bidAddress } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!bidAddress || !checkAddress(bidAddress)) {
       return {
@@ -467,7 +467,7 @@ export async function getTokenState(props: {
   const { params, name, apiKeyAddress } = props;
   const { tokenAddress } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     if (!checkAddress(tokenAddress)) {
       return {
         status: 400,

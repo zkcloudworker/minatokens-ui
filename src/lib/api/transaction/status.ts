@@ -1,6 +1,6 @@
 "use server";
 import { checkZkappTransaction } from "o1js";
-import { initBlockchain } from "@/lib/blockchain";
+import { initBlockchain } from "@silvana-one/mina-utils";
 import {
   TransactionStatus,
   TransactionStatusParams,
@@ -8,6 +8,8 @@ import {
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { blockberryUrl } from "@/lib/blockberry";
+import { getChain } from "@/lib/chain";
+const chain = getChain();
 const BLOCKBERRY_API = process.env.BLOCKBERRY_API;
 
 export async function getTransactionStatus(props: {
@@ -71,7 +73,7 @@ export async function getTransactionStatus(props: {
       //console.error("blockberry catch", error);
     }
 
-    await initBlockchain();
+    await initBlockchain({ chain });
     try {
       const txStatus = await checkZkappTransaction(hash);
       if (txStatus?.success === true) {

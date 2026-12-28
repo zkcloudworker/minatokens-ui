@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getSiteName, getChain } from "@/lib/chain";
 const otherChain = getChain() === "mina:mainnet" ? "Devnet" : "Mainnet";
 const otherChainUrl =
-  otherChain == "Devnet"
+  otherChain === "Devnet"
     ? "https://devnet.minatokens.com"
     : "https://minatokens.com";
 
@@ -51,6 +51,7 @@ export default function TokenFooter() {
               <a
                 className="text-accent font-bold"
                 target="_blank"
+                rel="noopener noreferrer"
                 href="https://minaprotocol.com"
               >
                 MINA Protocol
@@ -59,6 +60,7 @@ export default function TokenFooter() {
               <a
                 className="text-accent font-bold"
                 target="_blank"
+                rel="noopener noreferrer"
                 href="https://zkcloudworker.com"
               >
                 zkCloudWorker

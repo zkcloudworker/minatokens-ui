@@ -6,9 +6,9 @@ import Client from "mina-signer";
 import { CmsnftData } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { getChain, getPrismaChainName } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getNftInfo } from "../info/nft-info";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { checkAddress } from "@/lib/address";
 
 const chain = getChain();
@@ -161,7 +161,7 @@ export async function cmsStoreNFT(props: {
       };
     }
 
-    await initBlockchain();
+    await initBlockchain({ chain });
     if (!checkAddress(nft.collectionAddress)) {
       return {
         status: 400,
@@ -299,7 +299,7 @@ export async function cmsReadNFT(props: {
         };
       }
 
-      await initBlockchain();
+      await initBlockchain({ chain });
       if (!checkAddress(collectionAddress)) {
         return {
           status: 400,

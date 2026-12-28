@@ -1,6 +1,6 @@
 "use server";
 import { Mina, PublicKey, TokenId, Field } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import {
   Collection,
   NFT,
@@ -21,7 +21,7 @@ import { tokenVerificationKeys } from "@silvana-one/abi";
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress } from "../utils/address";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain, getAlgoliaChain } from "@/lib/chain";
 import { algoliasearch } from "algoliasearch";
 const { NFT_ALGOLIA_KEY, NFT_ALGOLIA_PROJECT } = process.env;
@@ -52,7 +52,7 @@ export async function getNFTState(props: {
   const { params, name, apiKeyAddress } = props;
   const { nftAddress, collectionAddress } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     if (!checkAddress(collectionAddress)) {
       return {
         status: 400,

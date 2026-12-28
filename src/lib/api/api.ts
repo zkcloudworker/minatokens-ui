@@ -1,6 +1,7 @@
-"use server";
+import "server-only";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { withLogtail, LogtailAPIRequest } from "@logtail/next";
+import { Logger } from "@logtail/next";
+import { REDACTED_FIELDS } from "@/lib/server-log";
 import {
   rateLimit,
   initializeMemoryRateLimiter,
@@ -58,6 +59,8 @@ initializeRedisRateLimiter({
   duration: 60,
 });
 
+type LoggedApiRequest = NextApiRequest & { log: Logger };
+
 export function apiHandler<T, V>(params: {
   name: ApiName;
   handler: (props: {
@@ -68,7 +71,15 @@ export function apiHandler<T, V>(params: {
   isInternal?: boolean;
   isReadme?: boolean;
 }) {
-  return withLogtail(apiHandlerInternal(params));
+  const handle = apiHandlerInternal(params);
+  return async (req: NextApiRequest, res: NextApiResponse) => {
+    const log = new Logger({ source: "lambda-log", redact: REDACTED_FIELDS });
+    try {
+      await handle(Object.assign(req, { log }), res);
+    } finally {
+      await log.flush();
+    }
+  };
 }
 
 function apiHandlerInternal<T, V>(params: {
@@ -83,7 +94,7 @@ function apiHandlerInternal<T, V>(params: {
 }) {
   const { name, handler, isInternal = false, isReadme = false } = params;
 
-  return async (req: LogtailAPIRequest & { body: T }, res: NextApiResponse) => {
+  return async (req: LoggedApiRequest, res: NextApiResponse) => {
     req.log.info("apiHandler", { name });
     const start = Date.now();
     if (req.method === "OPTIONS") {
@@ -167,7 +178,7 @@ function apiHandlerInternal<T, V>(params: {
       console.log("getResult", name, filtered);
 
       switch (name) {
-        case "transaction:proof":
+        case "transaction:proof": {
           const jobResults = json as JobResults;
           if (
             jobResults.success &&
@@ -178,6 +189,7 @@ function apiHandlerInternal<T, V>(params: {
           if (jobResults.jobStatus) return jobResults.jobStatus;
           if (jobResults.success) return jobResults.success.toString();
           return "error";
+        }
         case "transaction:status":
           return (json as TransactionStatus)?.status;
         case "transaction:prove":

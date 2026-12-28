@@ -176,6 +176,7 @@ export function BuySellDialog({
           txType: order.type === "offer" ? "token:offer:buy" : "token:bid:sell",
 
           amount: amount * 10 ** (decimals ?? 9),
+          price: order.chainPrice,
           tokenAddress,
           sender: tokenState?.adminAddress,
           offerAddress: order.type === "offer" ? order.address : undefined,

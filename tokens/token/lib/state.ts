@@ -1,5 +1,5 @@
 "use server";
-import { fetchMinaAccount, initBlockchain } from "@/lib/blockchain";
+import { fetchMinaAccount, initBlockchain } from "@silvana-one/mina-utils";
 import {
   FungibleToken,
   FungibleTokenBondingCurveAdmin,
@@ -15,10 +15,10 @@ import {
 import { algoliaGetToken, algoliaWriteToken } from "@/lib/algolia";
 import { getChain } from "@/lib/chain";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
-const chainId = getChain();
+import { log as logtail } from "@/lib/server-log";
+const chain = getChain();
 const log = logtail.with({
-  chainId,
+  chain,
   service: "state",
 });
 const DEBUG = debug();
@@ -40,7 +40,7 @@ export async function getTokenState(params: {
 > {
   const { tokenAddress, info } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     const tokenContractPublicKey = PublicKey.fromBase58(tokenAddress);
     const tokenContract = new FungibleToken(tokenContractPublicKey);
 
@@ -146,7 +146,7 @@ export async function getTokenState(params: {
       };
     }
     const vk =
-      tokenVerificationKeys[chainId === "mina:mainnet" ? "mainnet" : "devnet"]
+      tokenVerificationKeys[chain === "mina:mainnet" ? "mainnet" : "devnet"]
         .vk;
     let adminType = "unknown" as
       | "standard"
@@ -302,7 +302,7 @@ export async function updateTokenInfo(params: {
     tokenInfo.redeemPrice = tokenState.redeemPrice;
     tokenInfo.updated = Date.now();
     if (!tokenInfo.created) tokenInfo.created = tokenInfo.updated;
-    if (!tokenInfo.chain) tokenInfo.chain = chainId;
+    if (!tokenInfo.chain) tokenInfo.chain = chain;
     if (tokenInfo.rating === undefined) tokenInfo.rating = 100;
     if (tokenInfo.status === undefined) tokenInfo.status = "created";
     console.log("Updating token info", { tokenInfo });
@@ -420,7 +420,7 @@ export async function restoreDeployedTokenInfo(params: {
     name: info.name ?? tokenState.tokenSymbol,
     created: time,
     updated: time,
-    chain: chainId,
+    chain,
     rating: 100,
   };
   // `...tokenState` carries the raw on-chain uri/adminUri — normalize them too.

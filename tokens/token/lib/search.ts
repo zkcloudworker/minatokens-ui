@@ -9,7 +9,7 @@ import {
 } from "@/lib/blockberry-tokens";
 import { getChain, getAlgoliaChain } from "@/lib/chain";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const algoliaChain = getAlgoliaChain();
 const log = logtail.with({

@@ -484,7 +484,7 @@ const API: React.FC = () => {
                           key={i}
                           className="cursor-pointer"
                         >
-                          {activeCategory == elm ? (
+                          {activeCategory === elm ? (
                             <div className="dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600">
                               <span className="text-jacarta-700 dark:text-white">
                                 {elm}
@@ -547,7 +547,7 @@ const API: React.FC = () => {
                           key={i}
                           className="cursor-pointer"
                         >
-                          {activeBlockchainOption == elm ? (
+                          {activeBlockchainOption === elm ? (
                             <div className="dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600">
                               <span className="text-jacarta-700 dark:text-white">
                                 {elm.name}
@@ -691,13 +691,13 @@ const API: React.FC = () => {
                         onClick={() => setActiveTimeOption(elm)}
                         key={i}
                         className={
-                          activeTimeOption == elm
+                          activeTimeOption === elm
                             ? "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm text-jacarta-700 transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                             : "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                         }
                       >
                         {elm.label}
-                        {activeTimeOption == elm && (
+                        {activeTimeOption === elm && (
                           <svg
                             xmlns="http://www.w3.org/2000/svg"
                             viewBox="0 0 24 24"
