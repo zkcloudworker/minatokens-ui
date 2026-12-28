@@ -19,7 +19,8 @@
     "prisma:format": "prisma format",
     "db:status": "dotenv -e .env.devnet.local -- prisma migrate status",
     "db:deploy": "dotenv -e .env.devnet.local -- prisma migrate deploy",
-    "db:copy": "node --import tsx scripts/copy-old-database.mts"
+    "db:copy": "node --import tsx scripts/copy-old-database.mts",
+    "search:create": "node --conditions=react-server --import tsx scripts/create-search-indices.mts"
   },
   "dependencies": {
     "@algolia/client-search": "5.68.0",

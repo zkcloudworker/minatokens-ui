@@ -24,17 +24,17 @@ import { checkAddress } from "../utils/address";
 import { debug } from "@/lib/debug";
 import { fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
-import { getChain, getAlgoliaChain } from "@/lib/chain";
+import { getNftIndexName } from "@/lib/algolia-index";
+import { getChain } from "@/lib/chain";
 import { algoliasearch } from "algoliasearch";
 const { NFT_ALGOLIA_KEY, NFT_ALGOLIA_PROJECT } = process.env;
 const chain = getChain();
-const algoliaChain = getAlgoliaChain();
 const log = logtail.with({
   service: "nft-info",
   chain,
 });
 const DEBUG = debug();
-const indexName = `standard-${algoliaChain}`;
+const indexName = getNftIndexName();
 if (NFT_ALGOLIA_KEY === undefined) {
   log.error("NFT_ALGOLIA_KEY is undefined");
   throw new Error("NFT_ALGOLIA_KEY is undefined");
