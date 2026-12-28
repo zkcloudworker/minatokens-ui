@@ -237,7 +237,7 @@ export async function getBalances({
 
       account.tokenBalanceString = `Balance of ${account.address}: ${
         newTB ? formatBalanceInternal(newTB / 1_000_000_000) : 0
-      } TEST ${
+      } tokens ${
         account.tokenBalanceDiff
           ? "(" +
             (account.tokenBalanceDiff >= 0 ? "+" : "") +

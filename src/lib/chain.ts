@@ -38,12 +38,21 @@ export function getAlgoliaChain(): "mainnet" | "devnet" {
 }
 
 export function getLaunchpadUrl(): string {
-  return "https://minatokens.com";
+  return getChain() === "mina:mainnet"
+    ? "https://minatokens.com"
+    : "https://devnet.minatokens.com";
 }
 
 export function getWallet(): string {
   const wallet = process.env.NEXT_PUBLIC_WALLET;
   if (wallet === undefined) throw new Error("NEXT_PUBLIC_WALLET is undefined");
+  return wallet;
+}
+
+/** The wallet of nft-agent, it pays for the proofs of NFT transactions. Only for the server. */
+export function getNftWallet(): string {
+  const wallet = process.env.NFT_WALLET;
+  if (!wallet) throw new Error("NFT_WALLET is undefined");
   return wallet;
 }
 

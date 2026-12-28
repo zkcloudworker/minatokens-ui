@@ -35,6 +35,7 @@ import { AddressContext } from "@/context/address";
 import { useTransactionStore } from "@/context/tx-provider";
 import { tokenAction } from "@/components/pages/item/lib/action";
 import { debug } from "@/lib/debug";
+import { fromUnits, MINA_DECIMALS, toUnits } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
 import { balance } from "@/lib/api/info/token-info";
 const DEBUG = debug();
@@ -111,14 +112,14 @@ export function BuySellDialog({
 
     const minaBalance = await minaBalancePromise;
     if (minaBalance.status === 200 && minaBalance.json.balance !== null) {
-      setMinaBalance((minaBalance.json.balance ?? 0) / 10 ** 9);
+      setMinaBalance(fromUnits(minaBalance.json.balance ?? 0, MINA_DECIMALS));
     } else {
       setMinaBalance(undefined);
     }
 
     const tokenBalance = await tokenBalancePromise;
     if (tokenBalance.status === 200 && tokenBalance.json.balance !== null) {
-      setTokenBalance((tokenBalance.json.balance ?? 0) / 10 ** (decimals ?? 9));
+      setTokenBalance(fromUnits(tokenBalance.json.balance ?? 0, decimals ?? 9));
     } else {
       setTokenBalance(undefined);
     }
@@ -175,7 +176,7 @@ export function BuySellDialog({
         {
           txType: order.type === "offer" ? "token:offer:buy" : "token:bid:sell",
 
-          amount: amount * 10 ** (decimals ?? 9),
+          amount: toUnits(amount, decimals ?? 9),
           price: order.chainPrice,
           tokenAddress,
           sender: tokenState?.adminAddress,

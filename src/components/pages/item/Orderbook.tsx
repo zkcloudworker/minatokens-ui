@@ -15,6 +15,12 @@ import {
 } from "@silvana-one/api";
 import { useContext } from "react";
 import { AddressContext } from "@/context/address";
+import {
+  fromChainPrice,
+  fromUnits,
+  MINA_DECIMALS,
+  toUnits,
+} from "@/lib/units";
 
 export function OrderbookTab({
   tokenAddress,
@@ -55,8 +61,8 @@ export function OrderbookTab({
         .map(
           (offer) =>
             ({
-              amount: Number(offer.amount) / 10 ** decimals,
-              price: Number(offer.price) / 10 ** 9,
+              amount: fromUnits(offer.amount, decimals),
+              price: fromChainPrice(offer.price, decimals),
               chainPrice: Number(offer.price),
               address: offer.offerAddress,
               type: "offer",
@@ -68,11 +74,13 @@ export function OrderbookTab({
         .map(
           (bid) =>
             ({
+              // a bid holds MINA, the amount of tokens depends on the price
               amount:
-                Number(bid.amount) /
-                10 ** decimals /
-                (tab === "orderbook" ? Number(bid.price) / 10 ** 9 : 1),
-              price: Number(bid.price) / 10 ** 9,
+                fromUnits(bid.amount, MINA_DECIMALS) /
+                (tab === "orderbook"
+                  ? fromChainPrice(bid.price, decimals)
+                  : 1),
+              price: fromChainPrice(bid.price, decimals),
               chainPrice: Number(bid.price),
               address: bid.bidAddress,
               type: "bid",
@@ -93,13 +101,13 @@ export function OrderbookTab({
           );
           if (
             info.status === 200 &&
-            (info.json.price !== offers[i].price * 10 ** 9 ||
-              info.json.amount !== offers[i].amount * 10 ** decimals)
+            (info.json.price !== offers[i].chainPrice ||
+              fromUnits(info.json.amount, decimals) !== offers[i].amount)
           ) {
             if (info.json.amount !== 0) {
-              offers[i].price = info.json.price / 10 ** 9;
+              offers[i].price = fromChainPrice(info.json.price, decimals);
               offers[i].chainPrice = info.json.price;
-              offers[i].amount = info.json.amount / 10 ** decimals;
+              offers[i].amount = fromUnits(info.json.amount, decimals);
             } else {
               offers.splice(i, 1);
             }
@@ -118,18 +126,15 @@ export function OrderbookTab({
           );
           if (
             info.status === 200 &&
-            (info.json.price !== bids[i].price * 10 ** 9 ||
-              info.json.amount !==
-                bids[i].amount *
-                  10 ** decimals *
-                  (tab === "orderbook" ? bids[i].price : 1))
+            (info.json.price !== bids[i].chainPrice ||
+              fromUnits(info.json.amount, MINA_DECIMALS) !==
+                bids[i].amount * (tab === "orderbook" ? bids[i].price : 1))
           ) {
             if (info.json.amount !== 0) {
-              bids[i].price = info.json.price / 10 ** 9;
+              bids[i].price = fromChainPrice(info.json.price, decimals);
               bids[i].chainPrice = info.json.price;
               bids[i].amount =
-                info.json.amount /
-                10 ** decimals /
+                fromUnits(info.json.amount, MINA_DECIMALS) /
                 (tab === "orderbook" ? bids[i].price : 1);
             } else {
               bids.splice(i, 1);
@@ -156,8 +161,15 @@ export function OrderbookTab({
               : order.type === "offer"
               ? "token:offer:withdraw"
               : "token:bid:withdraw",
-          amount: order.amount * 10 ** decimals,
-          price: order.chainPrice,
+          amount: toUnits(
+            order.amount,
+            // MINA is withdrawn from a bid, tokens in all other cases
+            tab !== "orderbook" && order.type === "bid"
+              ? MINA_DECIMALS
+              : decimals
+          ),
+          // the highest price for a purchase, the lowest one for a sale
+          ...(tab === "orderbook" ? { price: order.chainPrice } : {}),
           tokenAddress,
           sender: tokenState?.adminAddress,
           offerAddress: order.type === "offer" ? order.address : undefined,

@@ -1,6 +1,7 @@
 "use server";
 import { Mina, PublicKey, Bool, Struct, UInt8 } from "o1js";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
+import { assertUnusedStateZero } from "@silvana-one/storage";
 import { ApiResponse } from "../api-types";
 import { checkAddress } from "./address";
 import { getChain } from "@/lib/chain";
@@ -22,6 +23,7 @@ export interface TokenSymbolAndAdmin {
   adminContractAddress: string;
   adminAddress: string;
   tokenSymbol: string;
+  decimals: number;
 }
 
 const FungibleTokenStateSize = FungibleTokenState.sizeInFields();
@@ -64,6 +66,11 @@ export async function getTokenSymbolAndAdmin(params: {
         json: { error: "Token contract state not found" },
       };
     }
+    assertUnusedStateZero(
+      account.zkapp.appState,
+      FungibleTokenStateSize,
+      "FungibleToken"
+    );
     const state = FungibleTokenState.fromFields(
       account.zkapp?.appState.slice(0, FungibleTokenStateSize)
     );
@@ -97,6 +104,7 @@ export async function getTokenSymbolAndAdmin(params: {
       adminContractAddress: adminContractPublicKey.toBase58(),
       adminAddress: adminAddress.toBase58(),
       tokenSymbol,
+      decimals: state.decimals.toNumber(),
     };
 
     return {

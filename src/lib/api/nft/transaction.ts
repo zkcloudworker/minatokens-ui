@@ -25,12 +25,12 @@ import {
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress, checkPrivateKey } from "../utils/address";
+import { requiredMina } from "../utils/token-params";
 import { accountExists } from "@/lib/account";
 import { debug } from "@/lib/debug";
-import { getWallet, getChain } from "@/lib/chain";
+import { getNftWallet, getChain } from "@/lib/chain";
 import { getAccountNonce } from "../../nonce";
 import { DEFAULT_FEE } from "@/lib/fee";
-const WALLET = getWallet();
 const chain = getChain();
 const DEBUG = debug();
 
@@ -92,6 +92,21 @@ export async function nftTransaction(props: {
     //     json: { error: "Price is required for offer and bid" },
     //   };
     // }
+
+    if (
+      txType === "nft:buy" &&
+      (typeof txParams.nftBuyParams?.price !== "number" ||
+        !Number.isInteger(txParams.nftBuyParams.price) ||
+        txParams.nftBuyParams.price <= 0)
+    ) {
+      return {
+        status: 400,
+        json: {
+          error:
+            "nftBuyParams.price is required for nft:buy, it is the highest price that the buyer accepts",
+        },
+      };
+    }
 
     if (txParams.developerFee && typeof txParams.developerFee !== "number") {
       return {
@@ -241,7 +256,7 @@ export async function nftTransaction(props: {
     txParams.fee = fee;
     const collectionAddress = PublicKey.fromBase58(txParams.collectionAddress);
     if (DEBUG) console.log("Collection", collectionAddress.toBase58());
-    const wallet = PublicKey.fromBase58(WALLET);
+    const wallet = PublicKey.fromBase58(getNftWallet());
 
     // const amount =
     //   "amount" in txParams && txParams.amount
@@ -312,7 +327,11 @@ export async function nftTransaction(props: {
     //   "to" in txParams && txParams.to
     //     ? Mina.hasAccount(PublicKey.fromBase58(txParams.to), tokenId) === false
     //     : false;
-    const requiredBalance = (FEE + fee) / 1_000_000_000;
+    const requiredBalance = requiredMina({
+      provingFee: FEE,
+      fee,
+      newAccounts: txType === "nft:mint" || txType === "nft:sell" ? 1 : 0,
+    });
     if (requiredBalance > balance) {
       return {
         status: 400,
@@ -454,8 +473,10 @@ export async function nftTransaction(props: {
     const payloads = createTransactionPayloads(tx);
 
     if (txType === "nft:mint") {
-      (request as NftMintTransactionParams).nftMintParams = {
-        ...txParams.nftMintParams,
+      // The request also has the expiry that the prover needs
+      const mintRequest = request as NftMintTransactionParams;
+      mintRequest.nftMintParams = {
+        ...mintRequest.nftMintParams,
         storage,
         metadata: metadataRoot,
       };

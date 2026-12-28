@@ -183,7 +183,7 @@ export async function deployToken(props: {
     // const developerAddress = PublicKey.fromBase58(apiKeyAddress);
     await fetchMinaAccount({
       publicKey: sender,
-      force: true,
+      force: false,
     });
 
     if (!Mina.hasAccount(sender)) {

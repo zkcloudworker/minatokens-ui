@@ -9,6 +9,7 @@ import {
   fieldToString,
   CollectionData,
   Offer,
+  NFTStateStruct,
 } from "@silvana-one/nft";
 import { createIpfsURL } from "@silvana-one/storage";
 import {
@@ -17,10 +18,11 @@ import {
   NftRequestParams,
   NftRequestAnswer,
 } from "@silvana-one/api";
-import { tokenVerificationKeys } from "@silvana-one/abi";
+import { assertContractState, tokenVerificationKeys } from "@silvana-one/abi";
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress } from "../utils/address";
 import { debug } from "@/lib/debug";
+import { fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
 import { getChain, getAlgoliaChain } from "@/lib/chain";
 import { algoliasearch } from "algoliasearch";
@@ -338,6 +340,8 @@ async function getNFTData(params: {
       });
       return undefined;
     }
+    // Throws if the account does not have 32 state fields, or if an unused one is not zero
+    NFTStateStruct.fromAccount(Mina.getAccount(address, tokenId));
     const nft = new NFT(address, tokenId);
     const name = fieldToString(nft.name.get());
     const metadataRoot = nft.metadata.get().toJSON();
@@ -406,7 +410,7 @@ async function getNFTData(params: {
             vk.NonFungibleTokenOfferContract.hash
           ) {
             const offer = new Offer(data.approved);
-            price = Number(offer.price.get().toBigInt() / 1_000_000n) / 1000;
+            price = fromUnits(offer.price.get().toBigInt(), MINA_DECIMALS);
             approvedType = "Offer contract";
           } else {
             log.error(
@@ -613,6 +617,10 @@ async function getCollectionData(params: {
     }
     const { contractVerificationKeyHash, contractVersion, uri, symbol } =
       contractData;
+    assertContractState(
+      "Collection",
+      Mina.getAccount(address).zkapp?.appState
+    );
     const collection = new Collection(address);
     const collectionName = fieldToString(collection.collectionName.get());
     const creator = collection.creator.get().toBase58();

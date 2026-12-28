@@ -11,6 +11,7 @@ import { TransactionTokenState, TokenActionFormData } from "@/context/action";
 import { TimeLine } from "@/components/launch/TimeLine";
 import { tokenAction } from "./lib/action";
 import { debug } from "@/lib/debug";
+import { toChainPrice, toUnits } from "@/lib/units";
 import { useTransactionStore } from "@/context/tx-provider";
 import {
   TokenAirdropTransactionParams,
@@ -38,6 +39,7 @@ function initialTokenActionData(params: {
   formData: TokenActionFormData;
 }): TokenActionData {
   const { tokenState, tab, formData } = params;
+  const { decimals } = tokenState;
   const txs: TokenActionTransactionParams[] = [];
 
   switch (tab) {
@@ -50,9 +52,7 @@ function initialTokenActionData(params: {
               sender: tokenState.adminAddress,
               txType: "token:mint",
               to: address.address,
-              amount: Math.round(
-                (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-              ),
+              amount: toUnits(address.amount, decimals),
               price: tokenState.mintPrice
                 ? Math.round(Number(tokenState.mintPrice) * 1_000_000_000)
                 : undefined,
@@ -66,9 +66,7 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:redeem",
-        amount: Math.round(
-          (formData.amount ? Number(formData.amount) : 0) * 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
         price: tokenState.redeemPrice
           ? Math.round(Number(tokenState.redeemPrice) * 1_000_000_000)
           : undefined,
@@ -80,9 +78,7 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:burn",
-        amount: Math.round(
-          (formData.amount ? Number(formData.amount) : 0) * 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
       } as TokenBurnTransactionParams);
       break;
     case "transfer":
@@ -94,9 +90,7 @@ function initialTokenActionData(params: {
               sender: tokenState.adminAddress,
               txType: "token:transfer",
               to: address.address,
-              amount: Math.round(
-                (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-              ),
+              amount: toUnits(address.amount, decimals),
             } as TokenTransferTransactionParams)
         )
       );
@@ -108,9 +102,7 @@ function initialTokenActionData(params: {
         txType: "token:airdrop",
         recipients: formData.addresses.map((address) => ({
           address: address.address,
-          amount: Math.round(
-            (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-          ),
+          amount: toUnits(address.amount, decimals),
         })),
       } as TokenAirdropTransactionParams);
       break;
@@ -119,14 +111,8 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:offer:create",
-        amount: Math.round(
-          formData.amount ? Number(formData.amount) * 1_000_000_000 : 0
-        ),
-        price: Math.round(
-          formData.price
-            ? Number(formData.price) * 1_000_000_000
-            : 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
+        price: toChainPrice(formData.price || 1, decimals),
       } as TokenOfferTransactionParams);
       break;
     case "bid":
@@ -134,14 +120,8 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:bid:create",
-        amount: Math.round(
-          formData.amount ? Number(formData.amount) * 1_000_000_000 : 0
-        ),
-        price: Math.round(
-          formData.price
-            ? Number(formData.price) * 1_000_000_000
-            : 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
+        price: toChainPrice(formData.price || 1, decimals),
       } as TokenBidTransactionParams);
       break;
   }

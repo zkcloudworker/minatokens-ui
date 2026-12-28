@@ -1,4 +1,5 @@
 "use client";
+import { fromUnits, MINA_DECIMALS } from "@/lib/units";
 import type { TokenState } from "@/tokens/lib/token";
 import Link from "next/link";
 import { useContext, useEffect, useState, useCallback } from "react";
@@ -166,7 +167,7 @@ export function TokenActionsTab({
     });
     if (DEBUG) console.log("Token balance", tokenBalance);
     if (tokenBalance.status === 200 && tokenBalance.json.balance !== null) {
-      setTokenBalance((tokenBalance.json.balance ?? 0) / 10 ** decimals);
+      setTokenBalance(fromUnits(tokenBalance.json.balance ?? 0, decimals));
     } else {
       setTokenBalance(undefined);
     }
@@ -177,7 +178,7 @@ export function TokenActionsTab({
       apiKeyAddress: "",
     });
     if (minaBalance.status === 200 && minaBalance.json.balance !== null) {
-      setMinaBalance((minaBalance.json.balance ?? 0) / 10 ** 9);
+      setMinaBalance(fromUnits(minaBalance.json.balance ?? 0, MINA_DECIMALS));
     } else {
       setMinaBalance(undefined);
     }

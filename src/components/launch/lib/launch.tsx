@@ -14,6 +14,7 @@ import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { getSystemInfo } from "@/lib/system-info";
 import { debug } from "@/lib/debug";
 import { sleep } from "@/lib/sleep";
+import { toUnits } from "@/lib/units";
 import { deployToken } from "./deploy";
 import { apiTokenTransaction } from "./api-transaction";
 import {
@@ -907,7 +908,7 @@ export async function apiTokenTransaction(params: {
         const mintParams: TokenMintTransactionParams = {
           txType: "token:mint",
           to: item.address,
-          amount: item.amount * 1_000_000_000,
+          amount: toUnits(item.amount, 9),
           tokenAddress: tokenPublicKey,
           sender: adminPublicKey,
           price,

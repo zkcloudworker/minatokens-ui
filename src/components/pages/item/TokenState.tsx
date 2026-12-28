@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { getChain } from "@/lib/chain";
 import { explorerAccountUrl, explorerTokenUrl } from "@/lib/chain";
+import { fromUnits } from "@/lib/units";
 const chainId = getChain();
 
 export const contracts = [
@@ -230,13 +231,13 @@ export function TokenStateTab({ tokenState }: { tokenState: TokenState }) {
               Owner Token Balance:
             </span>
             <span className="text-jacarta-700 dark:text-white">
-              {(tokenState.adminTokenBalance / 1_000_000_000).toLocaleString(
-                undefined,
-                {
-                  minimumFractionDigits: 0,
-                  maximumFractionDigits: 9,
-                }
-              )}
+              {fromUnits(
+                tokenState.adminTokenBalance,
+                tokenState.decimals
+              ).toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: tokenState.decimals,
+              })}
             </span>
           </div>
           <div className="flex items-center">

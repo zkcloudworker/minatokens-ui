@@ -25,21 +25,26 @@ import {
 import { ApiName, ApiResponse } from "../api-types";
 import { getTokenSymbolAndAdmin } from "../utils/symbol";
 import { checkAddress, checkPrivateKey } from "../utils/address";
+import {
+  checkTokenAmounts,
+  defaultMemo,
+  removeCalculatedLimits,
+  requiredMina,
+} from "../utils/token-params";
 import { accountExists } from "@/lib/account";
 import { debug } from "@/lib/debug";
 import { getWallet, getChain } from "@/lib/chain";
 import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
+import { fromUnits } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "api:token:transaction",
-  chain: getChain(),
+  chain,
 });
 const WALLET = getWallet();
 const DEBUG = debug();
-const MINT_FEE = 1e8;
-const TRANSFER_FEE = 1e8;
 
 export type DeployedTokenTransactionParams = Exclude<
   TokenTransactionParams,
@@ -85,6 +90,20 @@ export async function airdropTransaction(props: {
     };
   }
 
+  if (!Array.isArray(params.recipients) || params.recipients.length === 0) {
+    return {
+      status: 400,
+      json: { error: "Invalid recipients" },
+    };
+  }
+  for (const recipient of params.recipients) {
+    const error = checkTokenAmounts("token:transfer", {
+      amount: recipient?.amount,
+    });
+    if (error) return { status: 400, json: { error } };
+  }
+
+  await initBlockchain({ chain });
   const sender = PublicKey.fromBase58(params.sender);
   const tokenAddress = PublicKey.fromBase58(params.tokenAddress);
   const tokenId = TokenId.derive(tokenAddress);
@@ -107,14 +126,15 @@ export async function airdropTransaction(props: {
       },
     };
   }
-  const senderTokenBalance = Mina.hasAccount(sender, tokenId)
-    ? Mina.getAccount(sender, tokenId).balance
-    : UInt64.from(0);
-  if (DEBUG)
-    console.log(
-      "senderTokenBalance:",
-      Number(senderTokenBalance.toBigInt()) / 1_000_000_000
-    );
+  const senderTokenBalance = Mina.getAccount(sender, tokenId).balance;
+  const symbolResponse = await getTokenSymbolAndAdmin({
+    tokenAddress: params.tokenAddress,
+  });
+  if (symbolResponse.status !== 200) {
+    return symbolResponse;
+  }
+  const { tokenSymbol: symbol, decimals } = symbolResponse.json;
+
   const requiredBalance = params.recipients.reduce(
     (acc, recipient) => acc + recipient.amount,
     0
@@ -123,20 +143,13 @@ export async function airdropTransaction(props: {
     return {
       status: 400,
       json: {
-        error: `Account ${sender.toBase58()} does not have enough tokens. Required: ${
-          requiredBalance / 1_000_000_000
-        }, available: ${Number(senderTokenBalance.toBigInt()) / 1_000_000_000}`,
+        error: `Account ${sender.toBase58()} does not have enough tokens. Required: ${fromUnits(
+          requiredBalance,
+          decimals
+        )}, available: ${fromUnits(senderTokenBalance.toBigInt(), decimals)}`,
       },
     };
   }
-  const symbolResponse = await getTokenSymbolAndAdmin({
-    tokenAddress: params.tokenAddress,
-  });
-  if (symbolResponse.status !== 200) {
-    return symbolResponse;
-  }
-
-  const symbol = symbolResponse.json.tokenSymbol;
   let nonce = params.nonce ?? (await getAccountNonce(sender.toBase58()));
   if (nonce === undefined) {
     return {
@@ -157,12 +170,6 @@ export async function airdropTransaction(props: {
       };
     }
     const amount = recipient.amount;
-    if (!amount || typeof amount !== "number") {
-      return {
-        status: 400,
-        json: { error: "Invalid recipient address" },
-      };
-    }
     if (recipient.memo && typeof recipient.memo !== "string") {
       return {
         status: 400,
@@ -171,9 +178,7 @@ export async function airdropTransaction(props: {
     }
     const memo =
       recipient.memo ??
-      `airdrop ${amount / 1_000_000_000} ${symbol}`.length > 30
-        ? `airdrop ${symbol}`.substring(0, 30)
-        : `airdrop ${amount / 1_000_000_000} ${symbol}`;
+      defaultMemo("airdrop", fromUnits(amount, decimals), symbol);
     const txParams: TokenTransferTransactionParams = {
       sender: sender.toBase58(),
       senderPrivateKey: params.senderPrivateKey,
@@ -213,7 +218,6 @@ export async function tokenTransaction(props: {
     if (DEBUG) console.log("Token transaction", name, txParams);
     if (DEBUG) console.log("chain", chain);
     await initBlockchain({ chain });
-    const FEE = txType === "token:mint" ? MINT_FEE : TRANSFER_FEE;
 
     if (!checkAddress(txParams.sender)) {
       return {
@@ -229,29 +233,14 @@ export async function tokenTransaction(props: {
       };
     }
 
-    if (
-      "price" in txParams &&
-      txParams.price &&
-      typeof txParams.price !== "number"
-    ) {
+    const amountsError = checkTokenAmounts(txType, txParams);
+    if (amountsError) {
       return {
         status: 400,
-        json: { error: "Invalid price" },
+        json: { error: amountsError },
       };
     }
-
-    if (
-      (txType === "token:offer:create" || txType === "token:bid:create") &&
-      (!("price" in txParams) ||
-        !txParams.price ||
-        typeof txParams.price !== "number" ||
-        txParams.price <= 0)
-    ) {
-      return {
-        status: 400,
-        json: { error: "Price is required for offer and bid" },
-      };
-    }
+    removeCalculatedLimits(txParams);
 
     if (txParams.developerFee && typeof txParams.developerFee !== "number") {
       return {
@@ -342,13 +331,6 @@ export async function tokenTransaction(props: {
       };
     }
 
-    if ("amount" in txParams && txParams.amount && txParams.amount <= 0) {
-      return {
-        status: 400,
-        json: { error: "Invalid amount" },
-      };
-    }
-
     if (txParams.memo && typeof txParams.memo !== "string") {
       return {
         status: 400,
@@ -392,8 +374,11 @@ export async function tokenTransaction(props: {
       return symbolResponse;
     }
 
-    const symbol = symbolResponse.json.tokenSymbol;
-    const adminContractAddress = symbolResponse.json.adminContractAddress;
+    const {
+      tokenSymbol: symbol,
+      adminContractAddress,
+      decimals,
+    } = symbolResponse.json;
     if (!checkAddress(adminContractAddress)) {
       return {
         status: 400,
@@ -413,46 +398,10 @@ export async function tokenTransaction(props: {
       "amount" in txParams && txParams.amount
         ? UInt64.from(txParams.amount)
         : UInt64.from(0);
-    const price =
-      "price" in txParams && txParams.price
-        ? UInt64.from(txParams.price)
-        : undefined;
-    const developerFee =
-      "developerFee" in txParams && txParams.developerFee
-        ? UInt64.from(txParams.developerFee)
-        : undefined;
-    const developerFeeAddress = PublicKey.fromBase58(apiKeyAddress);
-
     if (DEBUG) console.log("amount:", amount.toBigInt());
 
     const tokenId = TokenId.derive(tokenAddress);
 
-    const action =
-      {
-        "token:mint": "mint",
-        "token:burn": "burn",
-        "token:redeem": "redeem",
-        "token:transfer": "transfer",
-        "token:airdrop": "airdrop",
-        "token:offer:create": "offer",
-        "token:bid:create": "bid",
-        "token:admin:whitelist": "whitelist",
-        "token:bid:sell": "sell",
-        "token:bid:whitelist": "whitelist",
-        "token:bid:withdraw": "withdraw",
-        "token:offer:buy": "buy",
-        "token:offer:whitelist": "whitelist",
-        "token:offer:withdraw": "withdraw",
-        "": "process",
-      }[txType ?? ""] || "process";
-
-    const memo =
-      txParams.memo ??
-      `${action} ${Number(amount.toBigInt()) / 1_000_000_000} ${symbol}`
-        .length > 30
-        ? `${action} ${symbol}`.substring(0, 30)
-        : `${action} ${Number(amount.toBigInt()) / 1_000_000_000} ${symbol}`;
-    if (DEBUG) console.log("memo:", memo);
     try {
       await fetchMinaAccount({
         publicKey: sender,
@@ -496,25 +445,18 @@ export async function tokenTransaction(props: {
           },
         };
       }
-      const senderTokenBalance = Mina.hasAccount(sender, tokenId)
-        ? Mina.getAccount(sender, tokenId).balance
-        : UInt64.from(0);
-      if (DEBUG)
-        console.log(
-          "senderTokenBalance:",
-          Number(senderTokenBalance.toBigInt()) / 1_000_000_000,
-          symbol
-        );
-      const requiredBalance = Number(amount.toBigInt());
-      if (Number(senderTokenBalance.toBigInt()) < requiredBalance) {
+      const senderTokenBalance = Mina.getAccount(sender, tokenId).balance;
+      if (senderTokenBalance.toBigInt() < amount.toBigInt()) {
         return {
           status: 400,
           json: {
-            error: `Account ${sender.toBase58()} does not have enough tokens. Required: ${
-              Number(amount.toBigInt()) / 1_000_000_000
-            } ${symbol}, available: ${
-              Number(senderTokenBalance.toBigInt()) / 1_000_000_000
-            } ${symbol}`,
+            error: `Account ${sender.toBase58()} does not have enough tokens. Required: ${fromUnits(
+              amount.toBigInt(),
+              decimals
+            )} ${symbol}, available: ${fromUnits(
+              senderTokenBalance.toBigInt(),
+              decimals
+            )} ${symbol}`,
           },
         };
       }
@@ -525,7 +467,11 @@ export async function tokenTransaction(props: {
       "to" in txParams && txParams.to
         ? Mina.hasAccount(PublicKey.fromBase58(txParams.to), tokenId) === false
         : false;
-    const requiredBalance = isNewAccount ? 1 : 0 + (FEE + fee) / 1_000_000_000;
+    const requiredBalance = requiredMina({
+      provingFee: TRANSACTION_FEE,
+      fee,
+      newAccounts: isNewAccount ? 1 : 0,
+    });
     if (requiredBalance > balance) {
       return {
         status: 400,
@@ -610,9 +556,6 @@ export async function tokenTransaction(props: {
       };
     }
     txParams.txType = txType;
-    if ("slippage" in txParams && txParams.slippage === undefined) {
-      txParams.slippage = 100;
-    }
     if (limitCheck) {
       const check = await limitCheck;
       if (!check.passed) {

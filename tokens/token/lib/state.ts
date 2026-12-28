@@ -5,7 +5,7 @@ import {
   FungibleTokenBondingCurveAdmin,
   BondingCurveParams,
 } from "@silvana-one/token";
-import { tokenVerificationKeys } from "@silvana-one/abi";
+import { assertContractState, tokenVerificationKeys } from "@silvana-one/abi";
 import { Mina, PublicKey, Bool, TokenId } from "o1js";
 import { TokenState, DeployedTokenInfo, TokenInfo } from "./token";
 import {
@@ -15,6 +15,7 @@ import {
 import { algoliaGetToken, algoliaWriteToken } from "@/lib/algolia";
 import { getChain } from "@/lib/chain";
 import { debug } from "@/lib/debug";
+import { fromUnits } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
@@ -74,10 +75,12 @@ export async function getTokenState(params: {
     const adminContractPublicKey = tokenContract.admin.get();
     const decimals = tokenContract.decimals.get().toNumber();
     const isPaused = (tokenContract.paused.get() as Bool).toBoolean();
-    const totalSupply =
-      Number(Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt()) /
-      1_000_000_000;
+    const totalSupply = fromUnits(
+      Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt(),
+      decimals
+    );
     const account = Mina.getAccount(tokenContractPublicKey);
+    assertContractState("FungibleToken", account.zkapp?.appState);
     const tokenSymbol = account.tokenSymbol;
     const uri = account.zkapp?.zkappUri;
 
@@ -164,6 +167,15 @@ export async function getTokenState(params: {
     ) {
       adminType = "bondingCurve";
     }
+    if (adminType !== "unknown")
+      assertContractState(
+        {
+          standard: "FungibleTokenAdmin",
+          advanced: "FungibleTokenAdvancedAdmin",
+          bondingCurve: "FungibleTokenBondingCurveAdmin",
+        }[adminType],
+        adminContract.zkapp?.appState
+      );
     const prices =
       adminType === "bondingCurve"
         ? await getPrice(adminContractPublicKey)

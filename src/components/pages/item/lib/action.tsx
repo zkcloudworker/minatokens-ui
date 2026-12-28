@@ -19,6 +19,7 @@ import {
 import { connectWallet, getWalletInfo } from "@/lib/wallet";
 import { debug } from "@/lib/debug";
 import { sleep } from "@/lib/sleep";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { apiTokenTransaction } from "../../../launch/lib/api-transaction";
 import {
   TimeLineItem,
@@ -400,7 +401,13 @@ export async function tokenAction(params: {
       if ("amount" in item) {
         const amountMsg = (
           <>
-            Amount: {item.amount / 1_000_000_000}{" "}
+            Amount:{" "}
+            {fromUnits(
+              item.amount,
+              item.txType === "token:bid:withdraw"
+                ? MINA_DECIMALS
+                : tokenState.decimals
+            )}{" "}
             <a
               href={`${explorerTokenUrl()}${tokenId}`}
               className="text-accent hover:underline"
@@ -421,7 +428,7 @@ export async function tokenAction(params: {
       if ("price" in item && item.price) {
         timeLineItems.push({
           lineId: "price",
-          content: `Price: ${item.price / 1_000_000_000}`,
+          content: `Price: ${fromChainPrice(item.price, tokenState.decimals)}`,
           status: "success",
         });
       }

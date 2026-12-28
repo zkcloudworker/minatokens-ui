@@ -12,6 +12,7 @@ import {
   UInt32,
 } from "o1js";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
+import { assertUnusedStateZero } from "@silvana-one/storage";
 import { checkAddress } from "../utils/address";
 import { NftV2RequestAnswer, NftRequestParams } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
@@ -80,7 +81,7 @@ export async function getNFTState(props: {
     const nftPublicKey = PublicKey.fromBase58(nftAddress);
     const tokenId = TokenId.derive(contractPublicKey);
 
-    await fetchMinaAccount({ publicKey: contractPublicKey, force: true });
+    await fetchMinaAccount({ publicKey: contractPublicKey, force: false });
     if (!Mina.hasAccount(contractPublicKey)) {
       return { status: 400, json: { error: "NFT contract account not found" } };
     }
@@ -105,22 +106,7 @@ export async function getNFTState(props: {
       });
       return { status: 400, json: { error: "NFT app state not found" } };
     }
-    const NFTState_length = 8;
-    if (fields.length !== NFTState_length) {
-      console.error("getNFTState: NFT app state has invalid fields length", {
-        nftAddress,
-      });
-      return {
-        status: 400,
-        json: { error: "NFT app state has invalid length" },
-      };
-    }
-    if (NFTState.sizeInFields() !== NFTState_length) {
-      console.error("getNFTState: NFTState has invalid length", {
-        nftAddress,
-      });
-      return { status: 400, json: { error: "NFTState has invalid length" } };
-    }
+    assertUnusedStateZero(fields, NFTState.sizeInFields(), "MinaNFT V2");
 
     const state: NFTState = NFTState.fromFields(fields);
     const name = Encoding.stringFromFields([state.name]);

@@ -18,6 +18,7 @@ import { getTokenState } from "@/tokens/lib/state";
 import Highlight from "./Highlight";
 import Pagination from "../common/Pagination";
 import { log } from "@/lib/log";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
 import { getTokenBids, getTokenOffers } from "@/lib/trade";
 import { Order } from "@/components/orderbook/OrderBook";
@@ -352,8 +353,8 @@ export default function TokenList({
             rawOffer === null
               ? undefined
               : ({
-                amount: Number(rawOffer.amount) / 10 ** decimals,
-                price: Number(rawOffer.price) / 10 ** 9,
+                amount: fromUnits(rawOffer.amount, decimals),
+                price: fromChainPrice(rawOffer.price, decimals),
                 chainPrice: Number(rawOffer.price),
                 address: rawOffer.offerAddress,
                 type: "offer",
@@ -376,8 +377,8 @@ export default function TokenList({
             rawBid === null
               ? undefined
               : ({
-                amount: Number(rawBid.amount) / 10 ** decimals,
-                price: Number(rawBid.price) / 10 ** 9,
+                amount: fromUnits(rawBid.amount, MINA_DECIMALS),
+                price: fromChainPrice(rawBid.price, decimals),
                 chainPrice: Number(rawBid.price),
                 address: rawBid.bidAddress,
                 type: "bid",

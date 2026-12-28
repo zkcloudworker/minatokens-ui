@@ -20,6 +20,7 @@ import {
 } from "@/lib/blockberry-tokens";
 import { explorerTokenUrl, explorerAccountUrl } from "@/lib/chain";
 import { getOrderbook } from "@/lib/trade";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { Order } from "@/components/orderbook/OrderBook";
 import { BuySellDialog } from "@/components/orderbook/BuySell";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
@@ -118,8 +119,8 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
         offers.length === 0
           ? null
           : ({
-            amount: Number(offers[0].amount) / 10 ** (item?.decimals ?? 9),
-            price: Number(offers[0].price) / 10 ** 9,
+            amount: fromUnits(offers[0].amount, item?.decimals ?? 9),
+            price: fromChainPrice(offers[0].price, item?.decimals ?? 9),
             chainPrice: Number(offers[0].price),
             address: offers[0].offerAddress,
             type: "offer",
@@ -130,8 +131,8 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
         bids.length === 0
           ? null
           : ({
-            amount: Number(bids[0].amount) / 10 ** (item?.decimals ?? 9),
-            price: Number(bids[0].price) / 10 ** 9,
+            amount: fromUnits(bids[0].amount, MINA_DECIMALS),
+            price: fromChainPrice(bids[0].price, item?.decimals ?? 9),
             chainPrice: Number(bids[0].price),
             address: bids[0].bidAddress,
             type: "bid",

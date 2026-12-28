@@ -21,7 +21,7 @@ import {
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress, checkPrivateKey } from "../utils/address";
 import { debug } from "@/lib/debug";
-import { getWallet, getChain } from "@/lib/chain";
+import { getNftWallet, getChain } from "@/lib/chain";
 import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
@@ -30,7 +30,6 @@ const log = logtail.with({
   service: "nft:launch",
   chain: getChain(),
 });
-const WALLET = getWallet();
 const chain = getChain();
 const DEBUG = debug();
 
@@ -45,7 +44,7 @@ export async function launchNftCollection(props: {
   const {
     symbol = "NFT",
     url = chain === "mina:mainnet"
-      ? "https://mainnet.minanft.io"
+      ? "https://minanft.io"
       : "https://devnet.minanft.io",
   } = params;
   if (DEBUG) console.log("Deploying token", params);
@@ -169,7 +168,7 @@ export async function launchNftCollection(props: {
     // if (DEBUG) console.log("Contract", contractAddress.toBase58());
     // const adminContractPublicKey = adminContractPrivateKey.toPublicKey();
     // if (DEBUG) console.log("Admin Contract", adminContractPublicKey.toBase58());
-    const wallet = PublicKey.fromBase58(WALLET);
+    const wallet = PublicKey.fromBase58(getNftWallet());
     const fee = params.fee ?? DEFAULT_FEE;
     params.fee = fee;
     params.memo = params.memo
@@ -181,7 +180,7 @@ export async function launchNftCollection(props: {
     // const developerAddress = PublicKey.fromBase58(apiKeyAddress);
     await fetchMinaAccount({
       publicKey: sender,
-      force: true,
+      force: false,
     });
 
     if (!Mina.hasAccount(sender)) {
@@ -247,7 +246,7 @@ export async function launchNftCollection(props: {
     } = await buildNftCollectionLaunchTransaction({
       chain,
       args: params,
-      provingKey: WALLET,
+      provingKey: wallet.toBase58(),
       provingFee: LAUNCH_FEE,
     });
 
