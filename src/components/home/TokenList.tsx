@@ -1,26 +1,27 @@
 "use client";
 
 import {
-  algoliaGetCollectionList,
   algoliaGetTokenList,
-} from "@/tokens/lib/search";
+  getTokenBids,
+  getTokenOffers,
+  getTokenState,
+} from "@/actions/info";
 import { DeployedTokenInfo, TokenState } from "@/tokens/lib/token";
 import Image from "next/image";
 import Link from "next/link";
 import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
 import { AddressContext } from "@/context/address";
-import { batchLikesCounts, writeLike, getUsersLikes } from "@/lib/likes";
+import { batchLikesCounts, writeLike, getUsersLikes } from "@/actions/user";
+import { canOptimizeImage } from "@/lib/arweave-url";
 
 // import tippy from "tippy.js";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { getTokenState } from "@/tokens/lib/state";
 import Highlight from "./Highlight";
 import Pagination from "../common/Pagination";
 import { log } from "@/lib/log";
 import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
-import { getTokenBids, getTokenOffers } from "@/lib/trade";
 import { Order } from "@/components/orderbook/OrderBook";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
@@ -103,7 +104,6 @@ export default function TokenList({
   const [refreshCounter, setRefreshCounter] = useState<number>(0);
   const { state, dispatch } = useTokenDetails();
   const [itemsToDisplay, setItemsToDisplay] = useState<DeployedTokenInfo[]>([]);
-  const [collections, setCollections] = useState<DeployedTokenInfo[]>([]);
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [numberOfItems, setNumberOfItems] = useState<number>(
@@ -245,7 +245,6 @@ export default function TokenList({
         favorites: onlyFavorites ? state.favorites : [],
         ownedByAddress: onlyOwned ? userAddress : undefined,
         issuedByAddress: onlyIssued ? userAddress : undefined,
-        collectionAddress,
       });
 
       let newItems: DeployedTokenInfo[] = searchResult?.hits ?? [];
@@ -279,7 +278,6 @@ export default function TokenList({
       for (const token of tokensToFetch) {
         const state = await getTokenState({
           tokenAddress: token.tokenAddress,
-          info: token,
         });
         if (state.success) {
           if (DEBUG) console.log("fetchTokenState", token.tokenAddress);
@@ -296,11 +294,7 @@ export default function TokenList({
         .filter((item) => state.likes[item.tokenAddress] === undefined)
         .map((item) => item.tokenAddress);
       if (addresses.length === 0) return;
-      const newLikes = await batchLikesCounts({
-        tokens: addresses.map((address) => ({
-          address,
-        })),
-      });
+      const newLikes = await batchLikesCounts(addresses);
       setLikes(
         newLikes.map((like) => ({
           tokenAddress: like.address,
@@ -319,15 +313,6 @@ export default function TokenList({
     };
     fetchFavorites();
   }, [address]);
-
-  useEffect(() => {
-    const fetchCollections = async () => {
-      const collections = await algoliaGetCollectionList();
-      console.log("collections", collections);
-      setCollections(collections);
-    };
-    fetchCollections();
-  }, []);
 
   useEffect(() => {
     const fetchOrderbook = async () => {
@@ -607,6 +592,9 @@ export default function TokenList({
                             width={230}
                             height={230}
                             src={elm.image ?? "/launchpad.png"}
+                            unoptimized={
+                              !canOptimizeImage(elm.image ?? "/launchpad.png")
+                            }
                             alt="token 5"
                             className="w-full rounded-[0.625rem]"
                             loading="lazy"

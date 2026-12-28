@@ -24,8 +24,7 @@ import {
   TokenActionData,
   TokenActionTransactionParams,
 } from "@/tokens/lib/token";
-import { getOrderbook } from "@/lib/trade";
-import { bidInfo, offerInfo } from "@/lib/api/info/token-info";
+import { balance } from "@/actions/info";
 import {
   TokenBuyTransactionParams,
   TokenSellTransactionParams,
@@ -37,7 +36,6 @@ import { tokenAction } from "@/components/pages/item/lib/action";
 import { debug } from "@/lib/debug";
 import { fromUnits, MINA_DECIMALS, toUnits } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
-import { balance } from "@/lib/api/info/token-info";
 const DEBUG = debug();
 
 const chain = getChain();
@@ -99,16 +97,8 @@ export function BuySellDialog({
       setMinaBalance(undefined);
       return;
     }
-    const minaBalancePromise = balance({
-      params: { address },
-      name: "info:balance",
-      apiKeyAddress: "",
-    });
-    const tokenBalancePromise = balance({
-      params: { address, tokenAddress },
-      name: "info:balance",
-      apiKeyAddress: "",
-    });
+    const minaBalancePromise = balance({ address });
+    const tokenBalancePromise = balance({ address, tokenAddress });
 
     const minaBalance = await minaBalancePromise;
     if (minaBalance.status === 200 && minaBalance.json.balance !== null) {

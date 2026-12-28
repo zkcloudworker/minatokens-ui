@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import {
   Mina,
   PublicKey,
@@ -266,6 +266,9 @@ export async function loadFromIPFS(
   if (IPFS_URL === undefined || IPFS_TOKEN === undefined) {
     throw new Error("IPFS_URL or IPFS_TOKEN is not defined");
   }
+  // the hash comes from the blockchain, where everybody can write any text
+  if (!/^[A-Za-z0-9]{40,100}$/.test(hash))
+    return { success: false, error: "Invalid IPFS hash" };
   try {
     const url = IPFS_URL + hash + "?pinataGatewayToken=" + IPFS_TOKEN;
     const response = await fetch(url);

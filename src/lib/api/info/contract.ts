@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { initBlockchain } from "@silvana-one/mina-utils";
 import { ContractInfoRequest, ContractInfo } from "@silvana-one/api";
 import { getContractInfo } from "@silvana-one/abi";

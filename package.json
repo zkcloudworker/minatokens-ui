@@ -13,7 +13,7 @@
     "start": "next start",
     "typecheck": "prisma generate --no-hints && next typegen && tsc --noEmit",
     "lint": "biome lint",
-    "test": "node --import tsx --test --test-isolation=none tests/*.test.ts",
+    "test": "node --conditions=react-server --import tsx --test --test-isolation=none tests/*.test.ts",
     "api-key": "dotenv -e .env.local -- tsx scripts/create-api-key.mts",
     "prisma:generate": "prisma generate --no-hints",
     "prisma:format": "prisma format",

@@ -2,7 +2,8 @@
 
 import confetti from "canvas-confetti";
 import { LaunchTokenData, MintAddressVerified } from "@/tokens/lib/token";
-import { checkMintData } from "@/lib/address";
+import { pinImage, pinTokenMetadata } from "@/actions/content";
+import { checkMintData, getAccountNonce } from "@/actions/info";
 import {
   explorerAccountUrl,
   explorerTokenUrl,
@@ -24,8 +25,7 @@ import {
   IsErrorFunction,
   GetMintStatisticsFunction,
 } from "../TimeLine";
-import { pinBase64ImageToArweave, pinStringToArweave } from "@/lib/arweave";
-import { arweaveHashToUrl } from "@/lib/arweave";
+import { arweaveUrl } from "@/lib/arweave-url";
 import { TokenInfo } from "@/tokens/lib/token";
 import {
   messages,
@@ -35,7 +35,6 @@ import {
 } from "./messages";
 import { loadLib } from "./libraries";
 import { waitForArweaveTx } from "./arweave-tx";
-import { getAccountNonce } from "@/lib/nonce";
 import { waitForProveJob, waitForContractVerification } from "./mina-tx";
 import { deployTokenParams } from "@/lib/keys";
 import { log } from "@/lib/log";
@@ -382,7 +381,6 @@ export async function launchToken(params: {
     });
 
     let imageHash: string | undefined = undefined;
-    let imageExtension: string | undefined = undefined;
     if (image) {
       addLog({
         groupId: "image",
@@ -395,8 +393,8 @@ export async function launchToken(params: {
       });
 
       const base64 = await readFileAsync(image);
-      imageHash = await pinBase64ImageToArweave(base64);
-      imageExtension = image?.name?.split(".")?.pop();
+      const pinned = await pinImage(base64);
+      imageHash = pinned.hash;
       if (imageHash) {
         const imageTxMessage = (
           <>
@@ -437,8 +435,7 @@ export async function launchToken(params: {
           groupId: "image",
           update: {
             lineId: "pinningImage",
-            content:
-              "Failed to upload token image to Arweave permanent storage",
+            content: `Failed to upload token image to Arweave permanent storage: ${pinned.error}`,
             status: "error",
           },
         });
@@ -448,10 +445,7 @@ export async function launchToken(params: {
     }
     if (isError()) return;
 
-    const imageURL = imageHash
-      ? (await arweaveHashToUrl(imageHash)) +
-        (imageExtension ? `/${symbol}.${imageExtension}` : "")
-      : undefined;
+    const imageURL = imageHash ? arweaveUrl(imageHash) : undefined;
     const info: TokenInfo = {
       symbol,
       name,
@@ -484,11 +478,9 @@ export async function launchToken(params: {
       requiredForSuccess: ["pinningMetadata", "arweaveTx", "arweaveIncluded"],
     });
 
-    const metadataHash = await pinStringToArweave(
-      JSON.stringify(info, null, 2)
-    );
+    const metadata = await pinTokenMetadata(JSON.stringify(info));
 
-    if (!metadataHash) {
+    if (!metadata) {
       updateTimelineItem({
         groupId: "metadata",
         update: {
@@ -497,13 +489,13 @@ export async function launchToken(params: {
           status: "error",
         },
       });
-      log.error("launchToken: failed to pin metadata", { metadataHash });
+      log.error("launchToken: failed to pin metadata", { symbol });
       return;
     } else {
       const metadataTxMessage = (
         <>
           <a
-            href={`https://arscan.io/tx/${metadataHash}`}
+            href={`https://arscan.io/tx/${metadata.hash}`}
             className="text-accent hover:underline"
             target="_blank"
             rel="noopener noreferrer"
@@ -550,14 +542,14 @@ export async function launchToken(params: {
     }
 
     const waitForArweaveMetadataTxPromise = waitForArweaveTx({
-      hash: metadataHash,
+      hash: metadata.hash,
       groupId: "metadata",
       lineId: "arweaveIncluded",
       updateTimelineItem,
       type: "metadata",
     });
 
-    const uri = (await arweaveHashToUrl(metadataHash)) + `/${symbol}.json`;
+    const uri = arweaveUrl(metadata.hash);
     const lib = await libPromise;
 
     const {
@@ -739,12 +731,10 @@ export async function launchToken(params: {
     setLikes(likes);
     const contractVerified = await waitForContractVerification({
       tokenAddress: tokenPublicKey,
-      adminContractAddress: adminContractPublicKey,
-      adminAddress: adminPublicKey,
       tokenId,
       groupId: "deploy",
       updateTimelineItem,
-      info,
+      metadata,
     });
     if (!contractVerified) {
       addLog({

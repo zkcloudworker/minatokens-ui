@@ -7,8 +7,7 @@ import {
   TokenActionTransactionParams,
 } from "@/tokens/lib/token";
 import { useState, useEffect } from "react";
-import { getOrderbook } from "@/lib/trade";
-import { bidInfo, offerInfo } from "@/lib/api/info/token-info";
+import { bidInfo, getOrderbook, offerInfo } from "@/actions/info";
 import {
   TokenBuyTransactionParams,
   TokenSellTransactionParams,
@@ -92,13 +91,10 @@ export function OrderbookTab({
       const length = Math.max(offers.length, bids.length);
       for (let i = 0; i < length; i++) {
         if (i < offers.length) {
-          const info = await offerInfo(
-            {
-              tokenAddress,
-              offerAddress: offers[i].address,
-            },
-            tokenAddress
-          );
+          const info = await offerInfo({
+            tokenAddress,
+            offerAddress: offers[i].address,
+          });
           if (
             info.status === 200 &&
             (info.json.price !== offers[i].chainPrice ||
@@ -117,13 +113,10 @@ export function OrderbookTab({
           }
         }
         if (i < bids.length) {
-          const info = await bidInfo(
-            {
-              tokenAddress,
-              bidAddress: bids[i].address,
-            },
-            tokenAddress
-          );
+          const info = await bidInfo({
+            tokenAddress,
+            bidAddress: bids[i].address,
+          });
           if (
             info.status === 200 &&
             (info.json.price !== bids[i].chainPrice ||

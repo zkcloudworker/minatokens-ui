@@ -1,4 +1,5 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
@@ -40,7 +41,7 @@ export async function deployToken(props: {
 }): Promise<ApiResponse<TokenTransaction>> {
   const { params, name, apiKeyAddress } = props;
   const { symbol, decimals, uri } = params;
-  if (DEBUG) console.log("Deploying token", params);
+  if (DEBUG) console.log("Deploying token", withoutPrivateKeys(params));
   console.log("chain", chain);
   try {
     await initBlockchain({ chain });

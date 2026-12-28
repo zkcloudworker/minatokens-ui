@@ -1,7 +1,7 @@
 "use client";
 
 import { UpdateTimelineItemFunction, LineId, GroupId } from "./messages";
-import { arweaveTxStatus } from "@/lib/arweave";
+import { arweaveTxStatus } from "@/actions/content";
 import { sleep } from "@/lib/sleep";
 import { debug } from "@/lib/debug";
 import { log } from "@/lib/log";

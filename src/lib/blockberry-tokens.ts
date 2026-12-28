@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { getChain } from "./chain";
 import { blockberryUrl } from "./blockberry";
 const { BLOCKBERRY_API } = process.env;
@@ -127,7 +127,7 @@ export async function getTokensByAddress(params: {
   try {
     const response = await fetch(
       blockberryUrl(
-        `tokens/accounts/${account}?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
+        `tokens/accounts/${encodeURIComponent(account)}?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
       ),
       options
     );
@@ -210,7 +210,7 @@ export async function getTokenHoldersByTokenId(params: {
   try {
     const response = await fetch(
       blockberryUrl(
-        `tokens/${tokenId}/holders?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
+        `tokens/${encodeURIComponent(tokenId)}/holders?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
       ),
       options
     );
@@ -332,7 +332,7 @@ export async function getTransactionsByToken(params: {
   try {
     const response = await fetch(
       blockberryUrl(
-        `tokens/${tokenId}/txs?page=${page}&size=${size}&orderBy=DESC&sortBy=AGE`
+        `tokens/${encodeURIComponent(tokenId)}/txs?page=${page}&size=${size}&orderBy=DESC&sortBy=AGE`
       ),
       options
     );

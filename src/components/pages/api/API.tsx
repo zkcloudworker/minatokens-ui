@@ -5,7 +5,7 @@ import { AddressContext } from "@/context/address";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { Mainnet, Devnet } from "@silvana-one/api";
 import { Chain, APIKeyCalls } from "@prisma/client";
-import { getApiCalls } from "@/lib/api-calls";
+import { getApiCalls } from "@/actions/user";
 import Image from "next/image";
 import Pagination from "@/components/common/Pagination";
 
@@ -23,11 +23,11 @@ function getChainName(chain: Chain): string | undefined {
 const categories = [
   "All endpoints",
   "info",
-  "deploy",
+  "token",
+  "nft",
   "transaction",
-  "prove",
-  "result",
-  "tx-status",
+  "cms",
+  "activity",
 ];
 const timeOptions = [
   { value: "1-hour", label: "Last 1 Hour", seconds: 3600 },
@@ -108,7 +108,7 @@ function showResult(params: {
         {error ?? "None"}
       </span>
     );
-  if (endpoint === "tx-status" && result)
+  if (endpoint === "transaction:status" && result)
     return (
       <span
         className={`text-${
@@ -123,7 +123,7 @@ function showResult(params: {
       </span>
     );
 
-  if (endpoint === "prove" && result)
+  if (endpoint === "transaction:prove" && result)
     return (
       <span>
         <a
@@ -136,7 +136,7 @@ function showResult(params: {
         </a>
       </span>
     );
-  if (endpoint === "proof" && result)
+  if (endpoint === "transaction:proof" && result)
     if (JobStatus.find((s) => s.name === result))
       return (
         <span
@@ -168,18 +168,17 @@ function showResult(params: {
 }
 
 const maxResponseTimeMs = [
-  { endpoint: "info", max: 1000 },
-  { endpoint: "deploy", max: 10000 },
-  { endpoint: "transaction", max: 10000 },
-  { endpoint: "nft", max: 1000 },
-  { endpoint: "prove", max: 2000 },
-  { endpoint: "result", max: 1000 },
-  { endpoint: "tx-status", max: 3000 },
-  { endpoint: "default", max: 1000 },
+  { endpoint: "transaction:status", max: 3000 },
+  { endpoint: "transaction:proof", max: 1000 },
+  { endpoint: "transaction:", max: 2000 },
+  { endpoint: "token:", max: 10000 },
+  { endpoint: "nft:", max: 10000 },
 ];
 
 function showResponseTime(endpoint: string, responseTimeMs: number) {
-  const max = maxResponseTimeMs.find((elm) => elm.endpoint === endpoint)?.max;
+  const max = maxResponseTimeMs.find((elm) =>
+    endpoint.startsWith(elm.endpoint)
+  )?.max;
   if (!responseTimeMs) return "";
   const minutes = Math.floor(responseTimeMs / 60000);
   const seconds = Math.floor((responseTimeMs % 60000) / 1000);
@@ -220,6 +219,9 @@ const API: React.FC = () => {
   const [totalPages, setTotalPages] = useState<number>(1);
   const { address, setAddress } = useContext(AddressContext);
   const [userActive, setUserActive] = useState(true);
+  // the key stays only in the memory of this page
+  const [apiKey, setApiKey] = useState("");
+  const [apiKeyError, setApiKeyError] = useState<string | undefined>(undefined);
   const inactivityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -287,16 +289,26 @@ const API: React.FC = () => {
   }
 
   const fetchApiCalls = async () => {
-    const address = await getAddress(false);
-    if (address) {
-      const { data, totalPages } = await getApiCalls({
-        address,
+    if (!apiKey) {
+      setApiCalls([]);
+      setTotalPages(1);
+      setApiKeyError(undefined);
+      return;
+    }
+    try {
+      const result = await getApiCalls(apiKey, {
         chain: activeBlockchainOption?.value,
         endpoint: activeCategory === categories[0] ? undefined : activeCategory,
         timePeriod: activeTimeOption.seconds,
         page,
         itemsPerPage: 10,
       });
+      if ("error" in result) {
+        setApiCalls([]);
+        setTotalPages(1);
+        setApiKeyError(result.error);
+        return;
+      }
 
       // const allStatuses: string[] = [
       //   "All statuses",
@@ -305,13 +317,15 @@ const API: React.FC = () => {
       //     .map((elm) => elm.toString()),
       // ];
       // setStatusList(allStatuses);
-      setApiCalls(data);
-      setTotalPages(totalPages);
+      setApiKeyError(undefined);
+      setApiCalls(result.data);
+      setTotalPages(result.totalPages);
+    } catch (error) {
+      console.error("fetchApiCalls", error);
     }
   };
 
   useEffect(() => {
-    if (DEBUG) console.log("address", address);
     fetchApiCalls();
 
     // Only set up polling interval if we're on page 1 and user is active
@@ -329,7 +343,7 @@ const API: React.FC = () => {
       }
     };
   }, [
-    address,
+    apiKey,
     activeBlockchainOption,
     activeCategory,
     activeTimeOption,
@@ -448,6 +462,29 @@ const API: React.FC = () => {
               >
                 <span>Get API Key</span>
               </button>
+            </div>
+
+            <div className="mb-8">
+              <label
+                htmlFor="api-key"
+                className="mb-2 block font-display text-jacarta-700 dark:text-white"
+              >
+                Enter your API key to see your requests
+              </label>
+              <input
+                id="api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value.trim())}
+                className="w-full max-w-xl rounded-lg border border-jacarta-100 px-3 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white"
+              />
+              {apiKeyError && (
+                <p className="mt-2 text-red" role="alert">
+                  {apiKeyError}
+                </p>
+              )}
             </div>
 
             {/* Filters */}

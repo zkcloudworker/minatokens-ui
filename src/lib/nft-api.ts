@@ -1,8 +1,6 @@
-"use server";
-
+import "server-only";
 import { NftAPI } from "@silvana-one/mina-prover";
-import { JobStatus } from "@silvana-one/prover";
-import { JobResult, NftTransaction } from "@silvana-one/api";
+import type { NftTransaction } from "@silvana-one/api";
 import { getChain } from "./chain";
 
 const ZKCW_JWT = process.env.ZKCW_JWT;
@@ -17,32 +15,9 @@ function getAPI(): NftAPI {
   });
 }
 
-export async function proveTransaction(
-  params: NftTransaction
-): Promise<string | undefined> {
-  const api = getAPI();
-  return api.proveTransaction(params);
-}
-
 export async function proveTransactions(
   params: NftTransaction[]
 ): Promise<string | undefined> {
   const api = getAPI();
   return api.proveTransactions(params);
-}
-
-export async function getResult(jobId: string): Promise<
-  | {
-      success: true;
-      results?: JobResult[];
-      jobStatus?: JobStatus;
-    }
-  | {
-      success: false;
-      error?: string;
-      jobStatus?: JobStatus;
-    }
-> {
-  const api = getAPI();
-  return await api.getResults(jobId);
 }

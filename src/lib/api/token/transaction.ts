@@ -1,4 +1,5 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
@@ -38,6 +39,7 @@ import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { fromUnits } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
+const MAX_AIRDROP_RECIPIENTS = 100;
 const chain = getChain();
 const log = logtail.with({
   service: "api:token:transaction",
@@ -94,6 +96,14 @@ export async function airdropTransaction(props: {
     return {
       status: 400,
       json: { error: "Invalid recipients" },
+    };
+  }
+  if (params.recipients.length > MAX_AIRDROP_RECIPIENTS) {
+    return {
+      status: 400,
+      json: {
+        error: `An airdrop can have at most ${MAX_AIRDROP_RECIPIENTS} recipients`,
+      },
     };
   }
   for (const recipient of params.recipients) {
@@ -215,7 +225,7 @@ export async function tokenTransaction(props: {
       TokenTransactionType,
       "token:launch" | "token:airdrop"
     >;
-    if (DEBUG) console.log("Token transaction", name, txParams);
+    if (DEBUG) console.log("Token transaction", name, withoutPrivateKeys(txParams));
     if (DEBUG) console.log("chain", chain);
     await initBlockchain({ chain });
 
@@ -569,7 +579,7 @@ export async function tokenTransaction(props: {
             "price" in txParams && txParams.price ? txParams.price : undefined,
           limit: check.limit,
           txType,
-          args: txParams,
+          args: withoutPrivateKeys(txParams),
           developerAddress: apiKeyAddress,
         });
         return {
@@ -581,7 +591,7 @@ export async function tokenTransaction(props: {
       }
     }
 
-    if (DEBUG) console.log("building tx", txParams);
+    if (DEBUG) console.log("building tx", withoutPrivateKeys(txParams));
     const { tx, request } = await buildTokenTransaction({
       chain,
       args: txParams,

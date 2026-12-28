@@ -40,6 +40,10 @@ export interface MintActivityData extends BaseActivityData {
 export interface TransferActivityData extends BaseActivityData {
   fromAddress: string;
   toAddress: string;
+  recipientAddress?: string;
+  /** the job of the airdrop that this transfer belongs to */
+  airdropBatch?: string;
+  recipientIndex?: number;
 }
 
 /**

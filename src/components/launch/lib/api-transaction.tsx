@@ -1,48 +1,22 @@
 "use client";
 
 import {
-  tokenTransaction,
   airdropTransaction,
-  DeployedTokenTransactionParams,
-} from "@/lib/api/token/transaction";
-import { proveTransactions } from "@/lib/token-api";
+  proveTransactions,
+  tokenTransaction,
+} from "@/actions/transaction";
+import type { DeployedTokenTransactionParams } from "@/lib/api/token/transaction";
 import { UpdateTimelineItemFunction, messages } from "./messages";
 import { debug } from "@/lib/debug";
 import { TokenAction } from "@/tokens/lib/token";
 import { log } from "@/lib/log";
 import {
-  LaunchTokenAdvancedAdminParams,
-  LaunchTokenStandardAdminParams,
   TokenAirdropTransactionParams,
   TokenBidTransactionParams,
   TokenOfferTransactionParams,
-  TokenTransactionParams,
   TokenTransactionType,
 } from "@silvana-one/api";
-import { writeBid, writeOffer } from "@/lib/trade";
-import { recordActivity } from "@/lib/activity";
-import { ActivityType, Chain } from "@prisma/client";
-import { getChain, getPrismaChainName } from "@/lib/chain";
-import { ActivityData } from "@/lib/activity-types";
 const DEBUG = debug();
-const chain = getChain();
-
-// Map transaction types to activity types
-const activityTypeMap: Record<string, ActivityType> = {
-  "token:mint": "MINT",
-  "token:transfer": "TRANSFER",
-  "token:burn": "BURN",
-  "token:redeem": "REDEEM",
-  "token:offer:create": "OFFER_CREATE",
-  "token:offer:buy": "OFFER_BUY",
-  "token:offer:withdraw": "OFFER_WITHDRAW",
-  "token:bid:create": "BID_CREATE",
-  "token:bid:sell": "BID_SELL",
-  "token:bid:withdraw": "BID_WITHDRAW",
-  "token:admin:whitelist": "ADMIN_WHITELIST",
-  "token:airdrop": "AIRDROP",
-};
-
 export async function apiTokenTransaction(params: {
   symbol: string;
   updateTimelineItem: UpdateTimelineItemFunction;
@@ -103,16 +77,8 @@ export async function apiTokenTransaction(params: {
 
     const tx =
       txType === "token:airdrop"
-        ? await airdropTransaction({
-            params: data,
-            name: "token:airdrop",
-            apiKeyAddress: sender,
-          })
-        : await tokenTransaction({
-            params: data as DeployedTokenTransactionParams,
-            name: txType,
-            apiKeyAddress: sender,
-          });
+        ? await airdropTransaction(data)
+        : await tokenTransaction(data as DeployedTokenTransactionParams);
 
     if (tx.status !== 200) {
       updateTimelineItem({
@@ -194,41 +160,12 @@ export async function apiTokenTransaction(params: {
       update: messages.txProved,
     });
 
-    const jobId = await proveTransactions(payloads);
-
-    // const jobId = await proveTransactions([
-    //   {
-    //     txType: action,
-    //     ...payloads,
-    //     tokenAddress: contractAddress.toBase58(),
-    //     to: to.toBase58(),
-    //     from: sender.toBase58(),
-    //     price: undefined,
-    //     amount: Number(amount.toBigInt()),
-    //     symbol,
-    //     whitelist,
-    //     sendTransaction: false,
-    //     developerFee: undefined,
-    //     developerAddress: undefined,
-    //   },
-    // ]);
-    // const jobId = await sendTokenTransaction({
-    //   txType: action,
-    //   tokenAddress: contractAddress.toBase58(),
-    //   from: sender.toBase58(),
-    //   to: to.toBase58(),
-    //   amount: Number(amount.toBigInt()),
-    //   chain,
-    //   symbol,
-    //   sendTransaction: false,
-    //   serializedTransaction,
-    //   signedData,
-    // });
+    const job = await proveTransactions(payloads);
+    const jobId = job.status === 200 ? job.json.jobId : undefined;
 
     if (DEBUG) console.log("Sent transaction, jobId", jobId);
     if (jobId === undefined) {
-      console.error("JobId is undefined");
-      log.error("tokenTransaction: JobId is undefined", { jobId });
+      log.error("tokenTransaction: the proving job is not started", { job });
       updateTimelineItem({
         groupId,
         update: {
@@ -237,148 +174,11 @@ export async function apiTokenTransaction(params: {
           status: "error",
         },
       });
-      log.error("tokenTransaction: JobId is undefined", { jobId });
 
       return {
         success: false,
-        error: "JobId is undefined",
+        error: "The proving job is not started",
       };
-    }
-
-    // Record activity for each transaction
-    const activityType = activityTypeMap[txType];
-    if (activityType && payloads.length > 0) {
-      // Special handling for airdrops - record activity for sender AND each recipient
-      if (txType === "token:airdrop" && "recipients" in data) {
-        const airdropData = data as TokenAirdropTransactionParams;
-        const recipients = airdropData.recipients || [];
-        const totalAmount = recipients.reduce((sum, r) => sum + (r.amount || 0), 0);
-
-        // Record sender's airdrop activity
-        const senderActivityData: any = {
-          tokenSymbol: symbol,
-          nonce: payloads[0]?.nonce,
-          recipients: recipients.map(r => ({
-            address: r.address,
-            amount: BigInt(r.amount || 0),
-            memo: r.memo
-          })),
-          totalAmount: BigInt(totalAmount),
-          recipientCount: recipients.length
-        };
-
-        await recordActivity({
-          userAddress: sender,
-          txHash: `pending-${jobId}-sender`,
-          activityType: "AIRDROP",
-          tokenAddress: data.tokenAddress,
-          chain: getPrismaChainName(),
-          activityData: senderActivityData,
-          amount: BigInt(totalAmount),
-          memo: "memo" in data ? data.memo : `Airdrop to ${recipients.length} recipients`,
-          jobId: jobId,
-        }).catch((error) => {
-          log.error("Failed to record airdrop sender activity", {
-            error,
-            jobId,
-            txType,
-          });
-        });
-
-        // Record each recipient's activity
-        for (let i = 0; i < recipients.length; i++) {
-          const recipient = recipients[i];
-          const recipientActivityData: any = {
-            tokenSymbol: symbol,
-            fromAddress: sender,
-            recipientAddress: recipient.address,
-            airdropBatch: jobId,
-            recipientIndex: i
-          };
-
-          await recordActivity({
-            userAddress: recipient.address,
-            txHash: `pending-${jobId}-recipient-${i}`,
-            activityType: "TRANSFER",  // Recipients see it as a transfer
-            tokenAddress: data.tokenAddress,
-            chain: getPrismaChainName(),
-            activityData: recipientActivityData,
-            amount: recipient.amount ? BigInt(recipient.amount) : undefined,
-            memo: recipient.memo || `Airdrop from ${sender}`,
-            jobId: jobId,
-          }).catch((error) => {
-            log.error("Failed to record airdrop recipient activity", {
-              error,
-              jobId,
-              recipient: recipient.address,
-              index: i,
-            });
-          });
-        }
-      } else {
-        // Regular transaction handling
-        for (let i = 0; i < payloads.length; i++) {
-          const payload = payloads[i];
-          // Build activity data based on transaction type
-          const activityData: any = {
-            tokenSymbol: symbol,
-            nonce: payload.nonce,
-          };
-
-          // Add type-specific data
-          if (txType === "token:mint" || txType === "token:transfer") {
-            activityData.recipientAddress = "to" in data ? data.to : undefined;
-            if (txType === "token:mint") {
-              activityData.minterAddress = sender;
-            } else {
-              activityData.fromAddress = sender;
-              activityData.toAddress = data.to;
-            }
-          }
-
-          if (txType === "token:offer:create" && "offerAddress" in data) {
-            activityData.offerAddress = data.offerAddress;
-          }
-
-          if (txType === "token:bid:create" && "bidAddress" in data) {
-            activityData.bidAddress = data.bidAddress;
-          }
-
-          if (txType === "token:offer:buy" && "offerAddress" in data) {
-            activityData.offerAddress = data.offerAddress;
-            activityData.buyerAddress = sender;
-          }
-
-          if (txType === "token:bid:sell" && "bidAddress" in data) {
-            activityData.bidAddress = data.bidAddress;
-            activityData.sellerAddress = sender;
-          }
-
-          // Use unique pending hash for batch transactions
-          const pendingHash = payloads.length > 1
-            ? `pending-${jobId}-${i}`
-            : `pending-${jobId}`;
-
-          await recordActivity({
-            userAddress: sender,
-            txHash: pendingHash,
-            activityType: activityType,
-            tokenAddress: data.tokenAddress,
-            chain: getPrismaChainName(),
-            activityData: activityData,
-            amount: "amount" in data && data.amount ? BigInt(data.amount) : undefined,
-            price: "price" in data && data.price ? BigInt(data.price) : undefined,
-            memo: "memo" in data ? data.memo : undefined,
-            jobId: jobId,
-          }).catch((error) => {
-            log.error("Failed to record token transaction activity", {
-              error,
-              jobId,
-              txType,
-            });
-          });
-        }
-      }
     }
 
     const jobIdMessage = (
@@ -406,56 +206,12 @@ export async function apiTokenTransaction(params: {
     let offerAddress: string | undefined = undefined;
     let bidAddress: string | undefined = undefined;
     if (action === "token:offer:create") {
-      const payload = payloads[0].request as TokenOfferTransactionParams;
-      const {
-        offerAddress: payloadOfferAddress,
-        tokenAddress,
-        sender,
-        amount,
-        price,
-      } = payload;
-      if (
-        amount === undefined ||
-        price === undefined ||
-        payloadOfferAddress === undefined
-      ) {
-        throw new Error(
-          "Amount or price or offerAddress is undefined for offer"
-        );
-      }
-      offerAddress = payloadOfferAddress;
-      await writeOffer({
-        offerAddress,
-        tokenAddress,
-        ownerAddress: sender,
-        amount,
-        price,
-      });
+      offerAddress = (payloads[0].request as TokenOfferTransactionParams)
+        .offerAddress;
     }
     if (action === "token:bid:create") {
-      const payload = payloads[0].request as TokenBidTransactionParams;
-      const {
-        bidAddress: payloadBidAddress,
-        tokenAddress,
-        sender,
-        amount,
-        price,
-      } = payload;
-      if (
-        amount === undefined ||
-        price === undefined ||
-        payloadBidAddress === undefined
-      ) {
-        throw new Error("Amount or price or bidAddress is undefined for bid");
-      }
-      bidAddress = payloadBidAddress;
-      await writeBid({
-        bidAddress,
-        tokenAddress,
-        ownerAddress: sender,
-        amount,
-        price,
-      });
+      bidAddress = (payloads[0].request as TokenBidTransactionParams)
+        .bidAddress;
     }
 
     const to: string[] = [];

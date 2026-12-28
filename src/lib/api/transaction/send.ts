@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { SendTransactionParams, SendTransactionReply } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { sendTransaction as sendTransactionInternal } from "@/lib/send";
@@ -9,7 +9,6 @@ export async function sendTransaction(props: {
   apiKeyAddress: string;
 }): Promise<ApiResponse<SendTransactionReply>> {
   const { params, name, apiKeyAddress } = props;
-  console.log("sendTransaction", params);
   const { transaction } = params;
   try {
     if (

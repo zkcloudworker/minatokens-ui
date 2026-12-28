@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { checkZkappTransaction } from "o1js";
 import { initBlockchain } from "@silvana-one/mina-utils";
 import {
@@ -9,6 +9,7 @@ import {
 import { ApiName, ApiResponse } from "../api-types";
 import { blockberryUrl } from "@/lib/blockberry";
 import { getChain } from "@/lib/chain";
+import { isTxHash } from "@/lib/validate";
 const chain = getChain();
 const BLOCKBERRY_API = process.env.BLOCKBERRY_API;
 
@@ -18,10 +19,9 @@ export async function getTransactionStatus(props: {
   apiKeyAddress: string;
 }): Promise<ApiResponse<TransactionStatus>> {
   const { params, name, apiKeyAddress } = props;
-  console.log("getTransactionStatus", params);
   const { hash } = params;
   try {
-    if (!hash || typeof hash !== "string" || hash.length === 0) {
+    if (!isTxHash(hash)) {
       return {
         status: 400,
         json: { error: "Invalid hash" },

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import assert from "assert";
 import { Chain as PrismaChain } from "@prisma/client";
 import { prisma } from "@/lib/db";

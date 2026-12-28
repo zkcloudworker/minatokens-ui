@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { Mina, PublicKey, Bool, Struct, UInt8 } from "o1js";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { assertUnusedStateZero } from "@silvana-one/storage";

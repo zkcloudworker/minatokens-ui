@@ -1,13 +1,17 @@
-"use server";
+import "server-only";
 import { Bids, Offers, Prisma, Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { getPrismaChainName, getChain } from "./chain";
-import { recordActivity } from "./activity";
-import { TradeActivityData } from "./activity-types";
+import type {
+  TokenBidTransactionParams,
+  TokenOfferTransactionParams,
+  TokenTransaction,
+  TokenTransactionType,
+} from "@silvana-one/api";
+import { getPrismaChainName } from "./chain";
+import { isAddress } from "./validate";
 import { log as logtail } from "@/lib/server-log";
 
 const prismaChainName = getPrismaChainName();
-const chain = getChain();
 
 const log = logtail.with({
   service: "trade",
@@ -29,31 +33,10 @@ export interface BidInfo {
   price: number;
 }
 
-export async function writeOffer(params: {
-  offerAddress: string;
-  tokenAddress: string;
-  ownerAddress: string;
-  amount: number;
-  price: number;
-  txHash?: string;
-  jobId?: string;
-}) {
-  const { offerAddress, tokenAddress, ownerAddress, amount, price, txHash, jobId } = params;
-
-  // Check if offer already exists to determine if this is create or update
-  const existingOffer = await prisma.offers.findUnique({
-    where: {
-      offerAddress_tokenAddress_chain: {
-        offerAddress,
-        tokenAddress,
-        chain: prismaChainName,
-      },
-    },
-  });
-
-  const isUpdate = existingOffer !== null;
-
-  const offer = await prisma.offers.upsert({
+/** Saves the offer as it is on the blockchain. */
+export async function writeOffer(params: OfferInfo) {
+  const { offerAddress, tokenAddress, ownerAddress, amount, price } = params;
+  return prisma.offers.upsert({
     where: {
       offerAddress_tokenAddress_chain: {
         offerAddress,
@@ -75,54 +58,6 @@ export async function writeOffer(params: {
       price,
     },
   });
-
-  // Record activity for offer creation or update
-  // Only record if we have a txHash (indicating this came from a transaction)
-  // This prevents duplicate logging when called from api-transaction.tsx
-  if (txHash && !txHash.startsWith("pending-")) {
-    const activityData: TradeActivityData = {
-      offerAddress,
-      tokenSymbol: undefined, // Will be enriched by caller if needed
-      isUpdate,
-    };
-
-    if (isUpdate && existingOffer) {
-      activityData.previousAmount = existingOffer.amount;
-      activityData.previousPrice = existingOffer.price;
-
-      // Convert to BigInt for comparison
-      const amountBigInt = BigInt(amount);
-      const priceBigInt = BigInt(price);
-
-      if (existingOffer.amount !== amountBigInt && existingOffer.price !== priceBigInt) {
-        activityData.changeReason = "Amount and price updated";
-      } else if (existingOffer.amount !== amountBigInt) {
-        activityData.changeReason = "Amount updated";
-      } else if (existingOffer.price !== priceBigInt) {
-        activityData.changeReason = "Price updated";
-      }
-    }
-
-    await recordActivity({
-      userAddress: ownerAddress,
-      txHash: txHash,
-      activityType: isUpdate ? "OFFER_UPDATE" : "OFFER_CREATE",
-      tokenAddress: tokenAddress,
-      chain: prismaChainName,
-      activityData: activityData,
-      amount: BigInt(amount),
-      price: BigInt(price),
-      jobId: jobId,
-    }).catch((error) => {
-      log.error("Failed to record offer activity", {
-        error,
-        offerAddress,
-        isUpdate,
-      });
-    });
-  }
-
-  return offer;
 }
 
 export async function getOffers(params: {
@@ -165,31 +100,10 @@ export async function getOffer(params: {
   return offer;
 }
 
-export async function writeBid(params: {
-  bidAddress: string;
-  tokenAddress: string;
-  ownerAddress: string;
-  amount: number;
-  price: number;
-  txHash?: string;
-  jobId?: string;
-}) {
-  const { bidAddress, tokenAddress, ownerAddress, amount, price, txHash, jobId } = params;
-
-  // Check if bid already exists to determine if this is create or update
-  const existingBid = await prisma.bids.findUnique({
-    where: {
-      bidAddress_tokenAddress_chain: {
-        bidAddress,
-        tokenAddress,
-        chain: prismaChainName,
-      },
-    },
-  });
-
-  const isUpdate = existingBid !== null;
-
-  const bid = await prisma.bids.upsert({
+/** Saves the bid as it is on the blockchain. */
+export async function writeBid(params: BidInfo) {
+  const { bidAddress, tokenAddress, ownerAddress, amount, price } = params;
+  return prisma.bids.upsert({
     where: {
       bidAddress_tokenAddress_chain: {
         bidAddress,
@@ -211,54 +125,6 @@ export async function writeBid(params: {
       price,
     },
   });
-
-  // Record activity for bid creation or update
-  // Only record if we have a txHash (indicating this came from a transaction)
-  // This prevents duplicate logging when called from api-transaction.tsx
-  if (txHash && !txHash.startsWith("pending-")) {
-    const activityData: TradeActivityData = {
-      bidAddress,
-      tokenSymbol: undefined, // Will be enriched by caller if needed
-      isUpdate,
-    };
-
-    if (isUpdate && existingBid) {
-      activityData.previousAmount = existingBid.amount;
-      activityData.previousPrice = existingBid.price;
-
-      // Convert to BigInt for comparison
-      const amountBigInt = BigInt(amount);
-      const priceBigInt = BigInt(price);
-
-      if (existingBid.amount !== amountBigInt && existingBid.price !== priceBigInt) {
-        activityData.changeReason = "Amount and price updated";
-      } else if (existingBid.amount !== amountBigInt) {
-        activityData.changeReason = "Amount updated";
-      } else if (existingBid.price !== priceBigInt) {
-        activityData.changeReason = "Price updated";
-      }
-    }
-
-    await recordActivity({
-      userAddress: ownerAddress,
-      txHash: txHash,
-      activityType: isUpdate ? "BID_UPDATE" : "BID_CREATE",
-      tokenAddress: tokenAddress,
-      chain: prismaChainName,
-      activityData: activityData,
-      amount: BigInt(amount),
-      price: BigInt(price),
-      jobId: jobId,
-    }).catch((error) => {
-      log.error("Failed to record bid activity", {
-        error,
-        bidAddress,
-        isUpdate,
-      });
-    });
-  }
-
-  return bid;
 }
 
 export async function getBids(params: {
@@ -315,12 +181,14 @@ export async function getOrderbook(params: {
 export async function getTokenBids(
   tokenAddresses: string[]
 ): Promise<Record<string, Bids | null>> {
+  if (tokenAddresses.length === 0) return {};
   const bids = await prisma.$queryRaw<Bids[]>(Prisma.sql`
     SELECT DISTINCT ON ("tokenAddress")
       *
     FROM "Bids"
     WHERE "tokenAddress" IN (${Prisma.join(tokenAddresses)})
       AND "chain"::text = ${prismaChainName}
+      AND "amount" > 0
     ORDER BY "tokenAddress", "price" DESC
   `);
 
@@ -336,12 +204,14 @@ export async function getTokenBids(
 export async function getTokenOffers(
   tokenAddresses: string[]
 ): Promise<Record<string, Offers | null>> {
+  if (tokenAddresses.length === 0) return {};
   const offers = await prisma.$queryRaw<Offers[]>(Prisma.sql`
     SELECT DISTINCT ON ("tokenAddress")
       *
     FROM "Offers"
     WHERE "tokenAddress" IN (${Prisma.join(tokenAddresses)})
       AND "chain"::text = ${prismaChainName}
+      AND "amount" > 0
     ORDER BY "tokenAddress", "price" ASC
   `);
 
@@ -354,21 +224,56 @@ export async function getTokenOffers(
   return result;
 }
 
-export async function getTokenPrices(
-  tokenAddresses: string[]
-): Promise<Record<string, { bid: Bids | null; offer: Offers | null }>> {
-  const [bids, offers] = await Promise.all([
-    getTokenBids(tokenAddresses),
-    getTokenOffers(tokenAddresses),
+/**
+ * Saves the addresses of the offers and bids that the transactions create,
+ * with zero amount and price. `refreshNewOrders` in token-info.ts replaces the
+ * zeros with the values from the blockchain, until then they are not shown.
+ */
+export async function registerNewOrders(
+  txs: TokenTransaction[]
+): Promise<void> {
+  const chain = prismaChainName;
+  const amount = 0;
+  const price = 0;
+  for (const { request, sender: ownerAddress } of txs) {
+    const { txType, tokenAddress, offerAddress, bidAddress } =
+      request as Partial<TokenOfferTransactionParams> &
+        Partial<TokenBidTransactionParams> & { txType: TokenTransactionType };
+    if (!isAddress(tokenAddress)) continue;
+    const common = { tokenAddress, ownerAddress, chain, amount, price };
+    try {
+      if (txType === "token:offer:create" && isAddress(offerAddress))
+        await prisma.offers.createMany({
+          data: [{ offerAddress, ...common }],
+          skipDuplicates: true,
+        });
+      if (txType === "token:bid:create" && isAddress(bidAddress))
+        await prisma.bids.createMany({
+          data: [{ bidAddress, ...common }],
+          skipDuplicates: true,
+        });
+    } catch (error) {
+      log.error("Cannot register a new order", { error, txType, tokenAddress });
+    }
+  }
+}
+
+/** The new orders that are not read from the blockchain yet, see `registerNewOrders`. */
+export async function getNewOrders(tokenAddress: string) {
+  const query = {
+    where: {
+      tokenAddress,
+      chain: prismaChainName,
+      amount: 0,
+      price: 0,
+      createdAt: { gte: new Date(Date.now() - 3 * 60 * 60 * 1000) },
+    },
+    orderBy: { createdAt: "desc" as const },
+    take: 5,
+  };
+  const [offers, bids] = await Promise.all([
+    prisma.offers.findMany(query),
+    prisma.bids.findMany(query),
   ]);
-
-  const result: Record<string, { bid: Bids | null; offer: Offers | null }> = {};
-  tokenAddresses.forEach((tokenAddress) => {
-    result[tokenAddress] = {
-      bid: bids[tokenAddress],
-      offer: offers[tokenAddress],
-    };
-  });
-
-  return result;
+  return { offers, bids };
 }

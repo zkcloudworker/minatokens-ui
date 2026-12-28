@@ -8,7 +8,7 @@ import { TokenStateTabLoading } from "./TokenStateLoading";
 import { NotImplemented } from "./NotImplemented";
 import { Transactions } from "./Transactions";
 //import History from "./History";
-import {
+import type {
   BlockberryTokenHolder,
   BlockberryTokenTransaction,
 } from "@/lib/blockberry-tokens";

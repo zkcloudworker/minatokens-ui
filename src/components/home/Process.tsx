@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { getSiteName } from "@/lib/chain";
-import { generateSubscription } from "@/lib/api/key";
+import { generateSubscription } from "@/actions/user";
 import { FormEvent, useState, useEffect, useContext } from "react";
 import { AddressContext } from "@/context/address";
 import { log } from "@/lib/log";

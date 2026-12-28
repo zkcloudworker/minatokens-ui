@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { UserActivity, ActivityType, Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getPrismaChainName } from "./chain";
@@ -64,7 +64,12 @@ export async function recordActivity(
         activityType,
         tokenAddress,
         chain,
-        activityData: activityData as any,
+        // JSON has no BigInt
+        activityData: JSON.parse(
+          JSON.stringify(activityData, (_, value) =>
+            typeof value === "bigint" ? value.toString() : value
+          )
+        ),
         amount,
         price,
         memo,
@@ -549,38 +554,19 @@ export async function getActivityByJobId(
 }
 
 /**
- * Updates the transaction hash for activities (when moving from jobId to txHash)
- * Handles multiple activities per jobId (e.g., airdrops)
+ * Sets the transaction hash of the activities that were recorded when the
+ * proving job started, see `pendingHashes` for the names of the rows.
  * Returns the number of activities updated
  */
-export async function updateActivityTxHash(
-  jobId: string,
-  txHash: string
-): Promise<number> {
+export async function updateActivityTxHash(params: {
+  jobId: string;
+  pendingHashes: string[];
+  txHash: string;
+}): Promise<number> {
+  const { jobId, pendingHashes, txHash } = params;
   try {
-    // Find all activities with this jobId that have pending txHash
-    const activities = await prisma.userActivity.findMany({
-      where: {
-        jobId,
-        txHash: {
-          startsWith: "pending-"
-        }
-      },
-    });
-
-    if (activities.length === 0) {
-      log.warn("No pending activities found for jobId", { jobId });
-      return 0;
-    }
-
-    // Update all activities with the real txHash
     const result = await prisma.userActivity.updateMany({
-      where: {
-        jobId,
-        txHash: {
-          startsWith: "pending-"
-        }
-      },
+      where: { jobId, txHash: { in: pendingHashes } },
       data: { txHash },
     });
 

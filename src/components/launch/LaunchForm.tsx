@@ -7,12 +7,12 @@ import { FileUpload } from "./FileUpload";
 import React, { useEffect, useState, useContext } from "react";
 import { AddressContext } from "@/context/address";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { checkAddress } from "@/lib/address";
+import { checkAddress } from "@/actions/info";
 import { shortenString } from "@/lib/short";
 import { LaunchTokenData, MintAddress, TokenLinks } from "@/tokens/lib/token";
 import { MintAddressesModal } from "../modals/MintAddressesModal";
 import { log } from "@/lib/log";
-import { generateImage } from "@/lib/ai";
+import { generateImage } from "@/actions/content";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
 
 export function LaunchForm({
@@ -65,11 +65,10 @@ export function LaunchForm({
       symbol,
       name,
       description,
-      address,
     });
     if (DEBUG) console.log("image", image);
     if (blob) {
-      const file = new File([blob], symbol + ".png", { type: blob.type });
+      const file = new File([blob], symbol + ".webp", { type: blob.type });
       if (file) {
         const url = URL.createObjectURL(file);
         setImage(file);
@@ -201,7 +200,7 @@ export function LaunchForm({
               <input
                 type="text"
                 id="token-symbol"
-                className="w-full rounded-lg border-jacarta-100 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                className="w-full rounded-lg border border-jacarta-100 px-3 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                 placeholder="Enter token symbol (max 6 chars)"
                 required
                 autoComplete="off"
@@ -223,7 +222,7 @@ export function LaunchForm({
               <input
                 type="text"
                 id="token-name"
-                className="w-full rounded-lg border-jacarta-100 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                className="w-full rounded-lg border border-jacarta-100 px-3 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                 placeholder="Enter token name"
                 required
                 autoComplete="off"
@@ -244,7 +243,7 @@ export function LaunchForm({
               </label>
               <textarea
                 id="token-description"
-                className="w-full rounded-lg border-jacarta-100 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                className="w-full rounded-lg border border-jacarta-100 px-3 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                 placeholder="Tell the world your story about the token"
                 rows={2}
                 autoComplete="off"
@@ -313,7 +312,7 @@ export function LaunchForm({
                 <input
                   type="text"
                   id="profile-twitter"
-                  className="w-full rounded-t-lg border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  className="w-full rounded-t-lg border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="twitter"
                   autoComplete="off"
                   value={links.twitter}
@@ -358,7 +357,7 @@ export function LaunchForm({
                 <input
                   type="text"
                   id="profile-discord"
-                  className="-mt-px w-full border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  className="-mt-px w-full border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="discord"
                   autoComplete="off"
                   value={links.discord}
@@ -403,7 +402,7 @@ export function LaunchForm({
                 <input
                   type="text"
                   id="profile-telegram"
-                  className="-mt-px w-full border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  className="-mt-px w-full border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="telegram"
                   autoComplete="off"
                   value={links.telegram}
@@ -447,7 +446,7 @@ export function LaunchForm({
                 <input
                   type="text"
                   id="profile-instagram"
-                  className="-mt-px w-full border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  className="-mt-px w-full border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="instagram"
                   autoComplete="off"
                   value={links.instagram}
@@ -491,8 +490,8 @@ export function LaunchForm({
                 </svg>
                 <input
                   type="text"
-                  id="profile-instagram"
-                  className="-mt-px w-full border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  id="profile-facebook"
+                  className="-mt-px w-full border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="facebook"
                   autoComplete="off"
                   value={links.facebook}
@@ -536,7 +535,7 @@ export function LaunchForm({
                 <input
                   type="url"
                   id="profile-website"
-                  className="-mt-px w-full rounded-b-lg border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
+                  className="-mt-px w-full rounded-b-lg border border-jacarta-100 py-3 pl-10 hover:ring-2 hover:ring-accent/10 focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder:text-jacarta-300"
                   placeholder="web site"
                   autoComplete="off"
                   value={links.website}

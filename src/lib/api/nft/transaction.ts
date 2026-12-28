@@ -1,4 +1,5 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
@@ -48,7 +49,7 @@ export async function nftTransaction(props: {
   try {
     const { name, params: txParams, apiKeyAddress } = props;
     const txType = txParams.txType;
-    if (DEBUG) console.log("NFT transaction", name, txParams);
+    if (DEBUG) console.log("NFT transaction", name, withoutPrivateKeys(txParams));
     if (DEBUG) console.log("chain", chain);
     await initBlockchain({ chain });
     const FEE = txType === "nft:mint" ? LAUNCH_FEE : TRANSACTION_FEE;
@@ -431,7 +432,7 @@ export async function nftTransaction(props: {
           .toBase58();
     }
 
-    if (DEBUG) console.log("building tx", txParams);
+    if (DEBUG) console.log("building tx", withoutPrivateKeys(txParams));
     const {
       tx,
       request,

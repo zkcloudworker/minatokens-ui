@@ -1,9 +1,9 @@
-"use server";
-
+import "server-only";
 import { JobId, JobResult } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { TokenAPI } from "@silvana-one/mina-prover";
 import { getChain } from "@/lib/chain";
+import { isJobId } from "@/lib/validate";
 
 const ZKCW_JWT = process.env.ZKCW_JWT;
 const chain = getChain();
@@ -16,7 +16,7 @@ export async function proof(props: {
   const { params, name, apiKeyAddress } = props;
   const { jobId } = params;
 
-  if (!jobId || typeof jobId !== "string") {
+  if (!isJobId(jobId)) {
     return {
       status: 400,
       json: { error: "Invalid jobId" },

@@ -1,4 +1,5 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
@@ -47,7 +48,7 @@ export async function launchNftCollection(props: {
       ? "https://minanft.io"
       : "https://devnet.minanft.io",
   } = params;
-  if (DEBUG) console.log("Deploying token", params);
+  if (DEBUG) console.log("Deploying token", withoutPrivateKeys(params));
   console.log("chain", chain);
   try {
     await initBlockchain({ chain });

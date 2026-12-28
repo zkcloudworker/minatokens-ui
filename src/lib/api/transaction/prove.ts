@@ -1,5 +1,4 @@
-"use server";
-
+import "server-only";
 import { proveTransactions as proveTokenTransactions } from "@/lib/token-api";
 import { proveTransactions as proveNftTransactions } from "@/lib/nft-api";
 import { debug } from "@/lib/debug";
@@ -17,6 +16,8 @@ import {
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { recordActivity } from "@/lib/activity";
+import { withoutPrivateKeys } from "@/lib/private-keys";
+import { registerNewOrders } from "@/lib/trade";
 import { Chain } from "@prisma/client";
 import {
   NFTLaunchActivityData,
@@ -48,19 +49,20 @@ export async function prove(props: {
       "txs" in transactions ? transactions : { txs: [transactions] };
     const txs: TokenTransaction[] | NftTransaction[] = [];
     for (const params of proveTransactions.txs) {
-      const { signedData, tx } = params;
-      const sendTransaction = tx.sendTransaction ?? true;
-
+      const { signedData } = params;
       if (signedData === undefined)
         return {
           status: 400,
           json: { error: "Invalid signedData" },
         };
-      if (tx === undefined)
+      if (!params.tx?.request)
         return {
           status: 400,
           json: { error: "Invalid transaction" },
         };
+      // the transaction is already signed, the prover does not need any keys
+      const tx = withoutPrivateKeys(params.tx);
+      const sendTransaction = tx.sendTransaction ?? true;
       console.log(`Proving ${tx.request.txType} tx`, {
         txType: tx.request.txType,
         tokenAddress:
@@ -120,6 +122,13 @@ export async function prove(props: {
           return {
             status: 400,
             json: { error: "Invalid signedData - missing zkappCommand" },
+          };
+        }
+        const signer = signedDataJson.zkappCommand.feePayer?.body?.publicKey;
+        if (signer !== tx.sender) {
+          return {
+            status: 400,
+            json: { error: "Invalid signedData - signed by another account" },
           };
         }
       } catch (e) {
@@ -201,26 +210,6 @@ export async function prove(props: {
         };
       }
 
-      // remove private keys from request if they are present
-      if ("collectionContractPrivateKey" in tx.request)
-        tx.request.collectionContractPrivateKey = undefined;
-      if ("tokenContractPrivateKey" in tx.request)
-        tx.request.tokenContractPrivateKey = undefined;
-      if ("adminContractPrivateKey" in tx.request)
-        tx.request.adminContractPrivateKey = undefined;
-      if ("privateMetadata" in tx.request)
-        tx.request.privateMetadata = undefined;
-      // Also strip the server-generated trading-account keys (offer/bid/sell/
-      // mint) and any client-supplied sender key, so no private key is ever
-      // forwarded to the prover. They are already signed into the tx (and
-      // persisted for the Mesa redeploy); the prover never needs them.
-      const req = tx.request as Record<string, any>;
-      if ("offerPrivateKey" in req) req.offerPrivateKey = undefined;
-      if ("bidPrivateKey" in req) req.bidPrivateKey = undefined;
-      if ("senderPrivateKey" in req) req.senderPrivateKey = undefined;
-      if (req.nftSellParams) req.nftSellParams.offerPrivateKey = undefined;
-      if (req.nftMintParams) req.nftMintParams.addressPrivateKey = undefined;
-
       txs.push(tx as any);
     }
 
@@ -236,6 +225,8 @@ export async function prove(props: {
         json: { error: "Failed to start proving job" },
       };
     }
+
+    if (!isNFT) await registerNewOrders(txs as TokenTransaction[]);
 
     // Record NFT activities after jobId is obtained
     if (isNFT) {

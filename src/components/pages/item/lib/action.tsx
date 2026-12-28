@@ -9,7 +9,6 @@ import {
 } from "@/tokens/lib/token";
 import { TokenActionStatistics, transactionStore } from "@/context/action";
 import { TokenActionFormData } from "@/context/action";
-import { checkMintData } from "@/lib/address";
 import {
   explorerAccountUrl,
   explorerTokenUrl,
@@ -34,10 +33,9 @@ import {
   GroupId,
   UpdateTimelineItemFunction,
 } from "../../../launch/lib/messages";
-import { getAccountNonce } from "@/lib/nonce";
 import { waitForProveJob } from "../../../launch/lib/mina-tx";
 import { log } from "@/lib/log";
-import { AccountBalance, getBalances } from "@/lib/api/info/token-info";
+import { bidInfo, getAccountNonce, getBalances, offerInfo } from "@/actions/info";
 const chain = getChain();
 const chainId = getChain();
 const DEBUG = debug();
@@ -88,6 +86,27 @@ export function getActionStatistics(params: {
   };
   if (DEBUG) console.log("getActionStatistics result", { params, result });
   return result;
+}
+
+/** A new offer or bid can be not visible for some seconds after its transaction is in a block. */
+async function refreshOrder(params: {
+  tokenAddress: string;
+  offerAddress?: string;
+  bidAddress?: string;
+}): Promise<void> {
+  const { tokenAddress, offerAddress, bidAddress } = params;
+  if (!offerAddress && !bidAddress) return;
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { status } = offerAddress
+        ? await offerInfo({ tokenAddress, offerAddress })
+        : await bidInfo({ tokenAddress, bidAddress: bidAddress ?? "" });
+      if (status === 200) return;
+      await sleep(10000);
+    }
+  } catch (error) {
+    log.error("refreshOrder", { error, ...params });
+  }
 }
 
 export async function tokenAction(params: {
@@ -568,6 +587,19 @@ export async function tokenAction(params: {
           })),
           tokenAddress,
         }),
+      }).then(async (included) => {
+        // the server reads the changed offer or bid from the blockchain
+        if (included)
+          await refreshOrder({
+            tokenAddress,
+            offerAddress:
+              "offerAddress" in item
+                ? item.offerAddress
+                : mintResult.offerAddress,
+            bidAddress:
+              "bidAddress" in item ? item.bidAddress : mintResult.bidAddress,
+          });
+        return included;
       });
       txPromises.push(waitForMintJobPromise);
       if (isError()) return; // TODO: add error handling like in launch

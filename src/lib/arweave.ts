@@ -1,7 +1,8 @@
-"use server";
+import "server-only";
 import Arweave from "arweave";
 import { debug } from "@/lib/debug";
 import { getChain } from "@/lib/chain";
+import { imageType } from "@/lib/image-type";
 const chain = getChain();
 import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
@@ -12,9 +13,6 @@ const DEBUG = debug();
 const ARWEAVE_KEY_STRING = process.env.ARWEAVE_KEY_STRING;
 const ARWEAVE_TEST = process.env.ARWEAVE_TEST;
 
-export async function arweaveHashToUrl(hash: string): Promise<string> {
-  return ArweaveService.hashToUrl(hash);
-}
 export async function arweaveTxStatus(hash: string): Promise<{
   success: boolean;
   data?: any;
@@ -156,13 +154,16 @@ export async function pinBase64ImageToArweave(
   }
 
   try {
-    const arweave = new ArweaveService(ARWEAVE_KEY_STRING);
+    const arweave = new ArweaveService(
+      ARWEAVE_TEST === "true" ? "" : ARWEAVE_KEY_STRING
+    );
     const arBalance = await checkArweaveBalance(arweave);
     if (arBalance === undefined) return undefined;
 
     const binary = Buffer.from(imageBase64, "base64");
     const hash = await arweave.pinFile({
       data: binary,
+      mimeType: imageType(imageBase64),
       waitForConfirmation: false,
     });
 

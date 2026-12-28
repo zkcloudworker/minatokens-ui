@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { Mina, PublicKey, TokenId, Field } from "o1js";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import {

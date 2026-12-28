@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { PublicKey } from "o1js";
 import { MintAddress, MintAddressVerified } from "@/tokens/lib/token";
 import { prisma } from "@/lib/db";

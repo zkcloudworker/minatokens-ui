@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getPrismaChainName } from "./chain";

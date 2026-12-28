@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { algoliasearch } from "algoliasearch";
 const { ALGOLIA_KEY, ALGOLIA_PROJECT } = process.env;
 import { DeployedTokenInfo } from "@/tokens/lib/token";

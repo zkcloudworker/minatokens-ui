@@ -1,4 +1,3 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { sendTransaction } from "@/lib/api/transaction/send";
 import { SendTransactionParams, SendTransactionReply } from "@silvana-one/api";

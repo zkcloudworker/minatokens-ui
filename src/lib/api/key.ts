@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { ApiName, ApiResponse } from "./api-types";
 import { APIKey } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -38,9 +38,7 @@ export async function generateApiKey(props: {
   name: ApiName;
   apiKeyAddress: string;
 }): Promise<ApiResponse<KeyResponse>> {
-  console.log("Generating API key", props);
   const params = parseFormData(props.params);
-  console.log("Parsed form data", params);
   const { address, email, name, discord } = params;
   try {
     if (
@@ -196,10 +194,8 @@ export interface SubscriptionResponse {
 export async function generateSubscription(
   email: string
 ): Promise<ApiResponse<SubscriptionResponse>> {
-  console.log("Generating subscription", email);
   try {
     if (
-      !API_SECRET ||
       !MAILGUN_API_ENDPOINT ||
       !MAILGUN_API_SEND_KEY ||
       !SLACK_WEBHOOK_URL
@@ -281,7 +277,7 @@ function validateEmail(email: string): boolean {
   return regex.test(email);
 }
 
-export async function generateJWT(params: {
+async function generateJWT(params: {
   address: string;
   name: string;
   email: string;

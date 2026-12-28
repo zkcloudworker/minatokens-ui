@@ -1,8 +1,7 @@
-"use server";
+import "server-only";
 import { searchClient } from "@algolia/client-search";
 import { DeployedTokenInfo } from "./token";
 import { normalizeTokenInfoUrls } from "@/lib/arweave-url";
-import { Like, getUsersLikes } from "@/lib/likes";
 import {
   getAllTokensByAddress,
   BlockberryTokenData,
@@ -26,10 +25,6 @@ if (ALGOLIA_PROJECT === undefined)
 const client = searchClient(ALGOLIA_PROJECT, ALGOLIA_KEY);
 const indexName = `tokens-${algoliaChain}`;
 
-export async function algoliaGetCollectionList(): Promise<DeployedTokenInfo[]> {
-  return [];
-}
-
 export interface AlgoliaTokenList {
   hits: DeployedTokenInfo[];
   nbHits: number;
@@ -50,15 +45,12 @@ export async function algoliaGetTokenList(params: {
   favorites: string[];
   issuedByAddress?: string;
   ownedByAddress?: string;
-  collectionAddress?: string;
 }): Promise<AlgoliaTokenList | undefined> {
-  console.log("algoliaGetTokenList", params);
   const {
     onlyFavorites,
     favorites,
     issuedByAddress,
     ownedByAddress,
-    collectionAddress,
   } = params;
 
   const query = params.query ?? "";

@@ -1,4 +1,3 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { getActivityStats } from "@/lib/activity";
 import { GetActivityStatsParams, ActivityStats } from "@/lib/activity-types";

@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react/no-unescaped-entities */
 import React, { useState } from "react";
-import { checkAddress } from "@/lib/address";
+import { checkAddress } from "@/actions/info";
 import { TokenActionFormData } from "@/context/action";
 
 export interface TokenActionFormProps {
