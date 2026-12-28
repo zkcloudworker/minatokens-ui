@@ -236,7 +236,7 @@ export async function tokenAction(params: {
       <>
         Building {txsToProcess}{" "}
         <a
-          href={`${explorerTokenUrl()}/${tokenId}`}
+          href={`${explorerTokenUrl()}${tokenId}`}
           className="text-accent hover:underline"
           target="_blank"
           rel="noopener noreferrer"
@@ -516,7 +516,11 @@ export async function tokenAction(params: {
         successTitle: `${symbol} tokens ${successAction}`,
         errorTitle: `Failed to ${action} ${symbol} tokens`,
         lines: [messages.txMint, ...timeLineItems],
-        requiredForSuccess: ["txIncluded"],
+        // an airdrop has one transaction for every recipient, see waitForProveJob
+        requiredForSuccess:
+          item.txType === "token:airdrop" && item.recipients.length > 1
+            ? item.recipients.map((_, index) => `txIncluded ${index + 1}`)
+            : ["txIncluded"],
       });
 
       if (item.txType === undefined) {
@@ -608,7 +612,7 @@ export async function tokenAction(params: {
       <>
         Built {txsToProcess}{" "}
         <a
-          href={`${explorerTokenUrl()}/${tokenId}`}
+          href={`${explorerTokenUrl()}${tokenId}`}
           className="text-accent hover:underline"
           target="_blank"
           rel="noopener noreferrer"

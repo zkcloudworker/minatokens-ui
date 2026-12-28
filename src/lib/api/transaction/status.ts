@@ -7,6 +7,7 @@ import {
   TxStatus,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
+import { confirmActivity } from "@/lib/activity";
 import { blockberryUrl } from "@/lib/blockberry";
 import { getChain } from "@/lib/chain";
 import { isTxHash } from "@/lib/validate";
@@ -56,8 +57,10 @@ export async function getTransactionStatus(props: {
           status === "pending" ||
           status === "applied" ||
           status === "failed"
-        )
+        ) {
+          if (status === "applied") await confirmActivity({ txHash: hash });
           return { status: 200, json: { hash, status, details: result } };
+        }
         if (status)
           console.error("getTransactionStatus: invalid status", {
             hash,
@@ -77,6 +80,7 @@ export async function getTransactionStatus(props: {
     try {
       const txStatus = await checkZkappTransaction(hash);
       if (txStatus?.success === true) {
+        await confirmActivity({ txHash: hash });
         return {
           status: 200,
           json: {

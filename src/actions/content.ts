@@ -7,14 +7,13 @@ import {
   pinStringToArweave,
 } from "@/lib/arweave";
 import { arweaveUrl } from "@/lib/arweave-url";
-import { imageType } from "@/lib/image-type";
+import { imageType, MAX_IMAGE_BYTES } from "@/lib/image-type";
 import { metadataReceipt } from "@/lib/metadata-receipt";
 import { isAddress, isArweaveHash, shortText } from "@/lib/validate";
 import { pickTokenInfo } from "@/tokens/lib/info";
 import { registerToken as registerTokenOnServer } from "@/tokens/lib/verify";
 
-/** About 3.3 MB of an image, the body of a call is limited to 5 MB in next.config.mjs. */
-const MAX_IMAGE_BASE64 = 4_400_000;
+const MAX_IMAGE_BASE64 = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 const MAX_METADATA = 20_000;
 
 /** Pins an image to Arweave and returns its hash. The site pays for it. */

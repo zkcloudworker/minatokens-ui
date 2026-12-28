@@ -218,5 +218,6 @@ describe("imageType", () => {
     assert.equal(type("RIFF0000WEBPVP8 "), "image/webp");
     assert.equal(type("<svg onload=alert(1)>"), undefined);
     assert.equal(type(""), undefined);
+    assert.equal(imageType("this is not base64!"), undefined);
   });
 });

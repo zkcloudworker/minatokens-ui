@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
-import { rateLimit } from "@/lib/rate-limit";
+import { before, describe, it } from "node:test";
 
-describe("rateLimit without a working Redis", () => {
-  const { RATE_LIMIT_KV_URL } = process.env;
-  before(() => {
+describe("rateLimit without Redis", () => {
+  let rateLimit: typeof import("@/lib/rate-limit").rateLimit;
+
+  before(async () => {
+    // both are read by the module
+    process.env.NEXT_PUBLIC_CHAIN ??= "mina:devnet";
     delete process.env.RATE_LIMIT_KV_URL;
-  });
-  after(() => {
-    if (RATE_LIMIT_KV_URL) process.env.RATE_LIMIT_KV_URL = RATE_LIMIT_KV_URL;
+    ({ rateLimit } = await import("@/lib/rate-limit"));
   });
 
   it("still counts, and every caller on its own", async () => {

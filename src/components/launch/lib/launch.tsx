@@ -789,7 +789,7 @@ export async function launchToken(params: {
         <>
           Minting{" "}
           <a
-            href={`${explorerTokenUrl()}/${tokenId}`}
+            href={`${explorerTokenUrl()}${tokenId}`}
             className="text-accent hover:underline"
             target="_blank"
             rel="noopener noreferrer"

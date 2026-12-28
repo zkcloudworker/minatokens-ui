@@ -104,12 +104,10 @@ export async function waitForProveJob(params: {
   for (let i = 0; i < length; i++) {
     const txResult = result?.results[i];
     const transaction = txResult.tx;
-    const msg = messages.txSent;
     const lineId = length > 1 ? ` ${i + 1}` : "";
-    msg.lineId = "txSent" + lineId;
     updateTimelineItem({
       groupId,
-      update: msg,
+      update: { ...messages.txSent, lineId: "txSent" + lineId },
     });
 
     if (!transaction) {
@@ -343,11 +341,9 @@ export async function waitForMinaTx(params: {
       status: "success",
     },
   });
-  const msg = messages.txIncluded;
-  msg.lineId = "txIncluded" + lineId;
   updateTimelineItem({
     groupId,
-    update: msg,
+    update: { ...messages.txIncluded, lineId: "txIncluded" + lineId },
   });
 
   let delay = 10000;

@@ -1,15 +1,6 @@
-/* eslint-disable react/no-unescaped-entities */
-import React, { useState } from "react";
-import { checkAddress } from "@/actions/info";
+import React from "react";
 import { MintAddress } from "@/tokens/lib/token";
 import { AddressesModal } from "@/components/token/AddressesModal";
-
-const initialMintAddresses: MintAddress[] = [
-  {
-    amount: "",
-    address: "",
-  },
-];
 
 export interface MintAddressesModalProps {
   onSubmit: (mintAddresses: MintAddress[]) => void;

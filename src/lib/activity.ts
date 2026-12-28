@@ -127,8 +127,6 @@ export async function confirmActivity(
         blockHeight,
         count: result.count,
       });
-    } else {
-      log.warn("No unconfirmed activities found for txHash", { txHash });
     }
 
     return result.count;
@@ -570,11 +568,12 @@ export async function updateActivityTxHash(params: {
       data: { txHash },
     });
 
-    log.info("Activity txHash(es) updated", {
-      jobId,
-      txHash,
-      count: result.count,
-    });
+    if (result.count > 0)
+      log.info("Activity txHash(es) updated", {
+        jobId,
+        txHash,
+        count: result.count,
+      });
 
     return result.count;
   } catch (error) {

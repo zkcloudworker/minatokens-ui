@@ -42,6 +42,7 @@ export function OrderbookTab({
   const { address } = useContext(AddressContext);
 
   useEffect(() => {
+    let isActual = true;
     const fetchOrderbook = async () => {
       if (!address && tab === "withdraw") {
         setBids([]);
@@ -54,6 +55,7 @@ export function OrderbookTab({
         ownerAddress: tab === "withdraw" ? address : undefined,
         maxItems: tab === "withdraw" ? 100 : 20,
       });
+      if (!isActual) return;
       //setBids(orderbook.bids);
 
       const offers: Order[] = orderbook.offers
@@ -136,10 +138,14 @@ export function OrderbookTab({
           }
         }
         await new Promise((resolve) => setTimeout(resolve, 1000)); // handle rate limit
+        if (!isActual) return;
       }
     };
     fetchOrderbook();
-  }, [tokenAddress]);
+    return () => {
+      isActual = false;
+    };
+  }, [tokenAddress, address, tab]);
 
   const handleSubmit = (order: Order) => {
     onSubmit({

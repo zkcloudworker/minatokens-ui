@@ -107,7 +107,7 @@ export interface NFTLaunchActivityData extends BaseActivityData {
   collectionName?: string;
   collectionSymbol?: string;
   adminContractAddress: string;
-  metadataVerificationKeyHash?: string;
+  metadataRoot?: string;
 }
 
 /**
@@ -137,7 +137,7 @@ export interface NFTTransferActivityData extends BaseActivityData {
 export interface NFTApproveActivityData extends BaseActivityData {
   collectionAddress: string;
   nftId: string;
-  approvedAddress: string;
+  approvedAddress?: string;
   ownerAddress: string;
 }
 
@@ -147,9 +147,8 @@ export interface NFTApproveActivityData extends BaseActivityData {
 export interface NFTTradeActivityData extends BaseActivityData {
   collectionAddress: string;
   nftId: string;
-  sellerAddress: string;
-  buyerAddress: string;
-  salePrice: bigint;
+  sellerAddress?: string;
+  buyerAddress?: string;
 }
 
 /**

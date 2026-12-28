@@ -41,11 +41,15 @@ function initialTokenActionData(params: {
   const { tokenState, tab, formData } = params;
   const { decimals } = tokenState;
   const txs: TokenActionTransactionParams[] = [];
+  // a row that was added with "Add More" and left empty is not a transaction
+  const rows = formData.addresses.filter(
+    ({ address, amount }) => address !== "" || Number(amount) !== 0
+  );
 
   switch (tab) {
     case "mint":
       txs.push(
-        ...formData.addresses.map(
+        ...rows.map(
           (address) =>
             ({
               tokenAddress: tokenState.tokenAddress,
@@ -83,7 +87,7 @@ function initialTokenActionData(params: {
       break;
     case "transfer":
       txs.push(
-        ...formData.addresses.map(
+        ...rows.map(
           (address) =>
             ({
               tokenAddress: tokenState.tokenAddress,
@@ -100,7 +104,7 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:airdrop",
-        recipients: formData.addresses.map((address) => ({
+        recipients: rows.map((address) => ({
           address: address.address,
           amount: toUnits(address.amount, decimals),
         })),
@@ -158,10 +162,7 @@ export function TokenActionComponent({
     timelineItems: [],
     isProcessing: false,
     formData: {
-      addresses: initialAddresses.slice(
-        0,
-        tab === "mint" || tab === "airdrop" ? 2 : 1
-      ),
+      addresses: initialAddresses,
     },
     statistics: {
       success: 0,
@@ -198,6 +199,9 @@ export function TokenActionComponent({
       tab,
       formData,
     });
+    const [first] = tokenData.txs;
+    if (!first || ("recipients" in first && first.recipients.length === 0))
+      return;
     setTokenData({
       tokenAddress,
       tab,

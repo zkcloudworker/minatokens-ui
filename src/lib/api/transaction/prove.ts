@@ -2,7 +2,7 @@ import "server-only";
 import { proveTransactions as proveTokenTransactions } from "@/lib/token-api";
 import { proveTransactions as proveNftTransactions } from "@/lib/nft-api";
 import { debug } from "@/lib/debug";
-import { getChain, getPrismaChainName } from "@/lib/chain";
+import { getChain } from "@/lib/chain";
 import { checkAddress } from "../utils/address";
 import { checkAddress as checkSenderAddress } from "@/lib/address";
 import {
@@ -15,17 +15,9 @@ import {
   NftTransaction,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
-import { recordActivity } from "@/lib/activity";
+import { recordNftActivities } from "@/lib/nft-activity";
 import { withoutPrivateKeys } from "@/lib/private-keys";
 import { registerNewOrders } from "@/lib/trade";
-import { Chain } from "@prisma/client";
-import {
-  NFTLaunchActivityData,
-  NFTMintActivityData,
-  NFTTransferActivityData,
-  NFTApproveActivityData,
-  NFTTradeActivityData,
-} from "@/lib/activity-types";
 const chain = getChain();
 import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
@@ -62,7 +54,8 @@ export async function prove(props: {
         };
       // the transaction is already signed, the prover does not need any keys
       const tx = withoutPrivateKeys(params.tx);
-      const sendTransaction = tx.sendTransaction ?? true;
+      const sendTransaction =
+        params.sendTransaction ?? tx.sendTransaction ?? true;
       console.log(`Proving ${tx.request.txType} tx`, {
         txType: tx.request.txType,
         tokenAddress:
@@ -226,138 +219,8 @@ export async function prove(props: {
       };
     }
 
-    if (!isNFT) await registerNewOrders(txs as TokenTransaction[]);
-
-    // Record NFT activities after jobId is obtained
-    if (isNFT) {
-      for (let i = 0; i < txs.length; i++) {
-        const tx = txs[i] as NftTransaction;
-        const txType = tx.request.txType;
-        const sender = tx.sender;
-
-        // Use unique pending hash for batch transactions
-        const pendingHash = txs.length > 1
-          ? `pending-${jobId}-${i}`
-          : `pending-${jobId}`;
-
-        try {
-          if (txType === "nft:launch") {
-            const request = tx.request as any;
-            const activityData: NFTLaunchActivityData = {
-              collectionAddress: request.collectionAddress,
-              collectionName: request.collectionName,
-              collectionSymbol: tx.symbol,
-              adminContractAddress: request.adminContractAddress,
-              metadataVerificationKeyHash: tx.metadataRoot?.toString(),
-            };
-
-            await recordActivity({
-              userAddress: sender,
-              txHash: pendingHash,
-              activityType: "NFT_LAUNCH",
-              tokenAddress: request.collectionAddress,
-              chain: getPrismaChainName(),
-              activityData: activityData,
-              memo: request.memo,
-              jobId: jobId,
-            });
-          } else if (txType === "nft:mint") {
-            const request = tx.request as any;
-            const activityData: NFTMintActivityData = {
-              collectionAddress: request.collectionAddress,
-              nftId: request.nftId || request.address,
-              recipientAddress: request.to || sender,
-              metadata: request.metadata,
-              uri: request.uri,
-              tokenSymbol: tx.symbol,
-            };
-
-            await recordActivity({
-              userAddress: sender,
-              txHash: pendingHash,
-              activityType: "NFT_MINT",
-              tokenAddress: request.collectionAddress,
-              chain: getPrismaChainName(),
-              activityData: activityData,
-              memo: request.memo,
-              jobId: jobId,
-            });
-          } else if (txType === "nft:transfer") {
-            const request = tx.request as any;
-            const activityData: NFTTransferActivityData = {
-              collectionAddress: request.collectionAddress,
-              nftId: request.nftId || request.address,
-              fromAddress: sender,
-              toAddress: request.to,
-              tokenSymbol: tx.symbol,
-            };
-
-            await recordActivity({
-              userAddress: sender,
-              txHash: pendingHash,
-              activityType: "NFT_TRANSFER",
-              tokenAddress: request.collectionAddress,
-              chain: getPrismaChainName(),
-              activityData: activityData,
-              memo: request.memo,
-              jobId: jobId,
-            });
-          } else if (txType === "nft:approve") {
-            const request = tx.request as any;
-            const activityData: NFTApproveActivityData = {
-              collectionAddress: request.collectionAddress,
-              nftId: request.nftId || request.address,
-              approvedAddress: request.to || request.approved,
-              ownerAddress: sender,
-              tokenSymbol: tx.symbol,
-            };
-
-            await recordActivity({
-              userAddress: sender,
-              txHash: pendingHash,
-              activityType: "NFT_APPROVE",
-              tokenAddress: request.collectionAddress,
-              chain: getPrismaChainName(),
-              activityData: activityData,
-              memo: request.memo,
-              jobId: jobId,
-            });
-          } else if (txType === "nft:buy" || txType === "nft:sell") {
-            const request = tx.request as any;
-            const activityData: NFTTradeActivityData = {
-              collectionAddress: request.collectionAddress,
-              nftId: request.nftId || request.address,
-              sellerAddress: txType === "nft:sell" ? sender : request.seller || request.from,
-              buyerAddress: txType === "nft:buy" ? sender : request.buyer || request.to,
-              salePrice: BigInt(request.price || request.nftSellParams?.price || 0),
-              tokenSymbol: tx.symbol,
-            };
-
-            await recordActivity({
-              userAddress: sender,
-              txHash: pendingHash,
-              activityType: txType === "nft:buy" ? "NFT_BUY" : "NFT_SELL",
-              tokenAddress: request.collectionAddress,
-              chain: getPrismaChainName(),
-              activityData: activityData,
-              price: request.price || request.nftSellParams?.price
-                ? BigInt(request.price || request.nftSellParams?.price)
-                : undefined,
-              memo: request.memo,
-              jobId: jobId,
-            });
-          }
-        } catch (error) {
-          log.error("Failed to record NFT activity", {
-            error,
-            jobId,
-            txType,
-            sender,
-          });
-          // Don't fail the whole transaction if activity logging fails
-        }
-      }
-    }
+    if (isNFT) await recordNftActivities({ jobId, txs: txs as NftTransaction[] });
+    else await registerNewOrders(txs as TokenTransaction[]);
 
     return {
       status: 200,

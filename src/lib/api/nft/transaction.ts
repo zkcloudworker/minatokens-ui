@@ -97,14 +97,13 @@ export async function nftTransaction(props: {
     if (
       txType === "nft:buy" &&
       (typeof txParams.nftBuyParams?.price !== "number" ||
-        !Number.isInteger(txParams.nftBuyParams.price) ||
-        txParams.nftBuyParams.price <= 0)
+        !(txParams.nftBuyParams.price > 0))
     ) {
       return {
         status: 400,
         json: {
           error:
-            "nftBuyParams.price is required for nft:buy, it is the highest price that the buyer accepts",
+            "nftBuyParams.price is required for nft:buy, it is the highest price in MINA that the buyer accepts",
         },
       };
     }

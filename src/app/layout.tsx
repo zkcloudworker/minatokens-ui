@@ -5,7 +5,6 @@ import "@/public/styles/style.css";
 //import "react-modal-video/css/modal-video.css";
 import TokenHeader from "@/components/headers/TokenHeader";
 import { usePathname } from "next/navigation";
-import { MintAddressesModal } from "@/components/modals/MintAddressesModal";
 import ModeChanger from "@/components/common/ModeChanger";
 import { LaunchTokenProvider } from "@/context/launch";
 import { TokenDetailsProvider } from "@/context/details";
@@ -59,7 +58,6 @@ export default function RootLayout({
                     <ModeChanger />
                     <TokenHeader showSearch={showSearch} />
                     {children}
-                    <MintAddressesModal onSubmit={() => {}} />
                   </TransactionStoreProvider>
                 </TokenDetailsProvider>
               </LaunchTokenProvider>
