@@ -7,14 +7,19 @@ import {
   TokenActionTransactionParams,
 } from "@/tokens/lib/token";
 import { useState, useEffect } from "react";
-import { getOrderbook } from "@/lib/trade";
-import { bidInfo, offerInfo } from "@/lib/api/info/token-info";
+import { bidInfo, getOrderbook, offerInfo } from "@/actions/info";
 import {
   TokenBuyTransactionParams,
   TokenSellTransactionParams,
 } from "@silvana-one/api";
 import { useContext } from "react";
 import { AddressContext } from "@/context/address";
+import {
+  fromChainPrice,
+  fromUnits,
+  MINA_DECIMALS,
+  toUnits,
+} from "@/lib/units";
 
 export function OrderbookTab({
   tokenAddress,
@@ -37,6 +42,7 @@ export function OrderbookTab({
   const { address } = useContext(AddressContext);
 
   useEffect(() => {
+    let isActual = true;
     const fetchOrderbook = async () => {
       if (!address && tab === "withdraw") {
         setBids([]);
@@ -49,17 +55,19 @@ export function OrderbookTab({
         ownerAddress: tab === "withdraw" ? address : undefined,
         maxItems: tab === "withdraw" ? 100 : 20,
       });
+      if (!isActual) return;
       //setBids(orderbook.bids);
 
       const offers: Order[] = orderbook.offers
         .map(
           (offer) =>
             ({
-              amount: Number(offer.amount) / 10 ** decimals,
-              price: Number(offer.price) / 10 ** 9,
+              amount: fromUnits(offer.amount, decimals),
+              price: fromChainPrice(offer.price, decimals),
+              chainPrice: Number(offer.price),
               address: offer.offerAddress,
               type: "offer",
-            } as Order)
+            } satisfies Order)
         )
         .sort((a, b) => a.price - b.price);
       setOffers(offers.filter((offer) => offer.amount > 0 && offer.price > 0));
@@ -67,14 +75,17 @@ export function OrderbookTab({
         .map(
           (bid) =>
             ({
+              // a bid holds MINA, the amount of tokens depends on the price
               amount:
-                Number(bid.amount) /
-                10 ** decimals /
-                (tab === "orderbook" ? Number(bid.price) / 10 ** 9 : 1),
-              price: Number(bid.price) / 10 ** 9,
+                fromUnits(bid.amount, MINA_DECIMALS) /
+                (tab === "orderbook"
+                  ? fromChainPrice(bid.price, decimals)
+                  : 1),
+              price: fromChainPrice(bid.price, decimals),
+              chainPrice: Number(bid.price),
               address: bid.bidAddress,
               type: "bid",
-            } as Order)
+            } satisfies Order)
         )
         .sort((a, b) => b.price - a.price);
       setBids(bids.filter((bid) => bid.amount > 0 && bid.price > 0));
@@ -82,21 +93,19 @@ export function OrderbookTab({
       const length = Math.max(offers.length, bids.length);
       for (let i = 0; i < length; i++) {
         if (i < offers.length) {
-          const info = await offerInfo(
-            {
-              tokenAddress,
-              offerAddress: offers[i].address,
-            },
-            tokenAddress
-          );
+          const info = await offerInfo({
+            tokenAddress,
+            offerAddress: offers[i].address,
+          });
           if (
             info.status === 200 &&
-            (info.json.price !== offers[i].price * 10 ** 9 ||
-              info.json.amount !== offers[i].amount * 10 ** decimals)
+            (info.json.price !== offers[i].chainPrice ||
+              fromUnits(info.json.amount, decimals) !== offers[i].amount)
           ) {
             if (info.json.amount !== 0) {
-              offers[i].price = info.json.price / 10 ** 9;
-              offers[i].amount = info.json.amount / 10 ** decimals;
+              offers[i].price = fromChainPrice(info.json.price, decimals);
+              offers[i].chainPrice = info.json.price;
+              offers[i].amount = fromUnits(info.json.amount, decimals);
             } else {
               offers.splice(i, 1);
             }
@@ -106,26 +115,21 @@ export function OrderbookTab({
           }
         }
         if (i < bids.length) {
-          const info = await bidInfo(
-            {
-              tokenAddress,
-              bidAddress: bids[i].address,
-            },
-            tokenAddress
-          );
+          const info = await bidInfo({
+            tokenAddress,
+            bidAddress: bids[i].address,
+          });
           if (
             info.status === 200 &&
-            (info.json.price !== bids[i].price * 10 ** 9 ||
-              info.json.amount !==
-                bids[i].amount *
-                  10 ** decimals *
-                  (tab === "orderbook" ? bids[i].price : 1))
+            (info.json.price !== bids[i].chainPrice ||
+              fromUnits(info.json.amount, MINA_DECIMALS) !==
+                bids[i].amount * (tab === "orderbook" ? bids[i].price : 1))
           ) {
             if (info.json.amount !== 0) {
-              bids[i].price = info.json.price / 10 ** 9;
+              bids[i].price = fromChainPrice(info.json.price, decimals);
+              bids[i].chainPrice = info.json.price;
               bids[i].amount =
-                info.json.amount /
-                10 ** decimals /
+                fromUnits(info.json.amount, MINA_DECIMALS) /
                 (tab === "orderbook" ? bids[i].price : 1);
             } else {
               bids.splice(i, 1);
@@ -134,10 +138,14 @@ export function OrderbookTab({
           }
         }
         await new Promise((resolve) => setTimeout(resolve, 1000)); // handle rate limit
+        if (!isActual) return;
       }
     };
     fetchOrderbook();
-  }, [tokenAddress]);
+    return () => {
+      isActual = false;
+    };
+  }, [tokenAddress, address, tab]);
 
   const handleSubmit = (order: Order) => {
     onSubmit({
@@ -152,7 +160,15 @@ export function OrderbookTab({
               : order.type === "offer"
               ? "token:offer:withdraw"
               : "token:bid:withdraw",
-          amount: order.amount * 10 ** decimals,
+          amount: toUnits(
+            order.amount,
+            // MINA is withdrawn from a bid, tokens in all other cases
+            tab !== "orderbook" && order.type === "bid"
+              ? MINA_DECIMALS
+              : decimals
+          ),
+          // the highest price for a purchase, the lowest one for a sale
+          ...(tab === "orderbook" ? { price: order.chainPrice } : {}),
           tokenAddress,
           sender: tokenState?.adminAddress,
           offerAddress: order.type === "offer" ? order.address : undefined,

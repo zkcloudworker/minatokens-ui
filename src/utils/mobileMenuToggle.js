@@ -38,11 +38,9 @@ export const removeMenuActive = () => {
   const header = document.getElementsByClassName("js-page-header")[0];
   const body = document.body;
   const mobileMenu = document.getElementsByClassName("js-mobile-menu")[0];
-  if (true) {
-    body.classList.remove("nav-open-noscroll");
-    header?.classList.remove("h-full");
-    mobileMenu?.classList.remove("nav-menu--is-open");
-  }
+  body.classList.remove("nav-open-noscroll");
+  header?.classList.remove("h-full");
+  mobileMenu?.classList.remove("nav-menu--is-open");
 };
 export const addMobileMenuToggle = () => {
   removeMenuActive();

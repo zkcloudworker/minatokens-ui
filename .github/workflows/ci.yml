@@ -1,0 +1,68 @@
+# Checks every pull request, and every deployment before it starts.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # No real setting is needed here, and none may be added
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_CHAIN: mina:devnet
+      NEXT_PUBLIC_DEBUG: "false"
+      NEXT_PUBLIC_WALLET: B62qqhvKVk2KEia7awrhNM1nPLUEXDM8WiPut7xXKrNDYDae1JU5GzN
+      NFT_WALLET: B62qq7ecvBQZQK68dwstL27888NEKZJwNXNFjTyu3xpQcfX5UBivCU6
+      POSTGRES_PRISMA_URL: postgresql://placeholder:placeholder@127.0.0.1:1/placeholder
+      API_SECRET: placeholder
+      MINATOKENS_API_KEY: placeholder
+      ALGOLIA_PROJECT: placeholder
+      ALGOLIA_KEY: placeholder
+      NFT_ALGOLIA_PROJECT: placeholder
+      NFT_ALGOLIA_KEY: placeholder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install packages
+        run: npm ci --ignore-scripts
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the built site
+        run: npm run test:start
+
+      - name: Known vulnerabilities in the packages
+        run: npm audit --audit-level=low
+
+      - name: Known vulnerabilities in the deployment tool
+        run: |
+          npm ci --ignore-scripts --prefix ci/vercel
+          npm audit --audit-level=low --prefix ci/vercel

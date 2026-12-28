@@ -1,9 +1,11 @@
-"use server";
-import { apiHandler } from "@/lib/api/api";
-import { faucet } from "@/lib/api/faucet";
-import { FaucetParams, FaucetResponse } from "@silvana-one/api";
+import type { NextApiRequest, NextApiResponse } from "next";
 
-export default apiHandler<FaucetParams, FaucetResponse>({
-  name: "faucet",
-  handler: faucet,
-});
+export default function handler(
+  _req: NextApiRequest,
+  res: NextApiResponse<{ error: string }>
+) {
+  res.status(410).json({
+    error:
+      "This endpoint was removed. Get devnet MINA at https://faucet.minaprotocol.com",
+  });
+}

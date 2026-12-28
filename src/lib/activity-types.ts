@@ -40,6 +40,10 @@ export interface MintActivityData extends BaseActivityData {
 export interface TransferActivityData extends BaseActivityData {
   fromAddress: string;
   toAddress: string;
+  recipientAddress?: string;
+  /** the job of the airdrop that this transfer belongs to */
+  airdropBatch?: string;
+  recipientIndex?: number;
 }
 
 /**
@@ -103,7 +107,7 @@ export interface NFTLaunchActivityData extends BaseActivityData {
   collectionName?: string;
   collectionSymbol?: string;
   adminContractAddress: string;
-  metadataVerificationKeyHash?: string;
+  metadataRoot?: string;
 }
 
 /**
@@ -133,7 +137,7 @@ export interface NFTTransferActivityData extends BaseActivityData {
 export interface NFTApproveActivityData extends BaseActivityData {
   collectionAddress: string;
   nftId: string;
-  approvedAddress: string;
+  approvedAddress?: string;
   ownerAddress: string;
 }
 
@@ -143,9 +147,8 @@ export interface NFTApproveActivityData extends BaseActivityData {
 export interface NFTTradeActivityData extends BaseActivityData {
   collectionAddress: string;
   nftId: string;
-  sellerAddress: string;
-  buyerAddress: string;
-  salePrice: bigint;
+  sellerAddress?: string;
+  buyerAddress?: string;
 }
 
 /**

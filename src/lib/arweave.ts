@@ -1,9 +1,10 @@
-"use server";
+import "server-only";
 import Arweave from "arweave";
 import { debug } from "@/lib/debug";
 import { getChain } from "@/lib/chain";
+import { imageType } from "@/lib/image-type";
 const chain = getChain();
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "arweave",
   chain,
@@ -12,9 +13,6 @@ const DEBUG = debug();
 const ARWEAVE_KEY_STRING = process.env.ARWEAVE_KEY_STRING;
 const ARWEAVE_TEST = process.env.ARWEAVE_TEST;
 
-export async function arweaveHashToUrl(hash: string): Promise<string> {
-  return ArweaveService.hashToUrl(hash);
-}
 export async function arweaveTxStatus(hash: string): Promise<{
   success: boolean;
   data?: any;
@@ -54,6 +52,8 @@ export async function arweaveTxStatus(hash: string): Promise<{
 async function checkArweaveBalance(
   arweave: ArweaveService
 ): Promise<number | undefined> {
+  // the test mode has no key, and uploads nothing
+  if (ARWEAVE_TEST === "true") return 0;
   const balance = await arweave.balance();
   if (balance === undefined) {
     log.error("checkArweaveBalance: Cannot get arweave balance");
@@ -80,23 +80,28 @@ export async function pinStringToArweave(
     return undefined;
   }
 
-  const arweave = new ArweaveService(
-    ARWEAVE_TEST === "true" ? "" : ARWEAVE_KEY_STRING
-  );
-  const arBalance = await checkArweaveBalance(arweave);
-  if (arBalance === undefined) return undefined;
+  try {
+    const arweave = new ArweaveService(
+      ARWEAVE_TEST === "true" ? "" : ARWEAVE_KEY_STRING
+    );
+    const arBalance = await checkArweaveBalance(arweave);
+    if (arBalance === undefined) return undefined;
 
-  const hash = await arweave.pinString({
-    data,
-    waitForConfirmation: false,
-  });
-  if (hash === undefined) {
-    log.error("pinStringToArweave: Arweave pin failed");
+    const hash = await arweave.pinString({
+      data,
+      waitForConfirmation: false,
+    });
+    if (hash === undefined) {
+      log.error("pinStringToArweave: Arweave pin failed");
+      return undefined;
+    }
+    if (DEBUG)
+      console.log("pinStringToArweave url:", ArweaveService.hashToUrl(hash));
+    return hash;
+  } catch (error) {
+    log.error("pinStringToArweave error", { error });
     return undefined;
   }
-  if (DEBUG)
-    console.log("pinStringToArweave url:", ArweaveService.hashToUrl(hash));
-  return hash;
 }
 
 // export async function pinImageToArweave(
@@ -156,13 +161,16 @@ export async function pinBase64ImageToArweave(
   }
 
   try {
-    const arweave = new ArweaveService(ARWEAVE_KEY_STRING);
+    const arweave = new ArweaveService(
+      ARWEAVE_TEST === "true" ? "" : ARWEAVE_KEY_STRING
+    );
     const arBalance = await checkArweaveBalance(arweave);
     if (arBalance === undefined) return undefined;
 
     const binary = Buffer.from(imageBase64, "base64");
     const hash = await arweave.pinFile({
       data: binary,
+      mimeType: imageType(imageBase64),
       waitForConfirmation: false,
     });
 

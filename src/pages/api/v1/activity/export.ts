@@ -1,10 +1,10 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { exportActivitiesForAirdrop } from "@/lib/activity";
 import { ExportActivitiesForAirdropParams } from "@/lib/activity-types";
 import { ApiResponse } from "@/lib/api/api-types";
-import { ActivityType, Chain } from "@prisma/client";
-import { log as logtail } from "@logtail/next";
+import { ActivityType } from "@prisma/client";
+import { convertToPrismaChain } from "@/lib/chain";
+import { log as logtail } from "@/lib/server-log";
 
 const log = logtail.with({
   service: "activity:export",
@@ -13,7 +13,7 @@ const log = logtail.with({
 interface ExportRequestParams {
   campaignStart: number; // Unix timestamp in seconds
   campaignEnd: number; // Unix timestamp in seconds
-  chain?: Chain;
+  chain?: string;
   minActivityCount?: number;
   requiredActivityTypes?: ActivityType[];
   weightings?: Partial<Record<ActivityType, number>>;
@@ -61,10 +61,14 @@ async function exportForAirdrop(props: {
       };
     }
 
+    const prismaChain = convertToPrismaChain(chain);
+    if (chain && !prismaChain)
+      return { status: 400, json: { error: "Chain not supported" } };
+
     const params: ExportActivitiesForAirdropParams = {
       campaignStartDate: new Date(campaignStart * 1000),
       campaignEndDate: new Date(campaignEnd * 1000),
-      chain,
+      chain: prismaChain,
       minActivityCount,
       requiredActivityTypes,
       weightings,

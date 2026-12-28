@@ -1,6 +1,10 @@
 "use client";
 
-import { getAccountNonce } from "@/lib/nonce";
+import { getAccountNonce } from "@/actions/info";
+import {
+  deployToken as deployTokenApi,
+  proveTransactions,
+} from "@/actions/transaction";
 import {
   UpdateTimelineItemFunction,
   LineId,
@@ -9,22 +13,16 @@ import {
 } from "./messages";
 import type { Libraries } from "@/lib/libraries";
 import { debug } from "@/lib/debug";
-import { getChain, getWallet, getPrismaChainName } from "@/lib/chain";
-import { proveTransaction } from "@/lib/token-api";
+import { getChain, getWallet } from "@/lib/chain";
 import { log } from "@/lib/log";
 import {
   LaunchTokenStandardAdminParams,
   LaunchTokenBondingCurveAdminParams,
 } from "@silvana-one/api";
-import { deployToken as deployTokenApi } from "@/lib/api/token/launch";
-import { recordActivity } from "@/lib/activity";
-import { Chain } from "@prisma/client";
-import { LaunchActivityData } from "@/lib/activity-types";
 const DEBUG = debug();
 const chain = getChain();
 
 const WALLET = getWallet();
-const AURO_TEST = process.env.NEXT_PUBLIC_AURO_TEST === "true";
 const LAUNCH_FEE = 10e9;
 
 export async function deployToken(params: {
@@ -81,22 +79,7 @@ export async function deployToken(params: {
       },
     } = libraries;
 
-    let adminPrivateKey = PrivateKey.empty();
-    if (AURO_TEST) {
-      if (process.env.NEXT_PUBLIC_ADMIN_SK === undefined) {
-        log.error("deployToken: NEXT_PUBLIC_ADMIN_SK is undefined");
-        throw new Error("NEXT_PUBLIC_ADMIN_SK is undefined");
-      }
-      adminPrivateKey = PrivateKey.fromBase58(process.env.NEXT_PUBLIC_ADMIN_SK);
-      const adminPublicKeyTmp = adminPrivateKey.toPublicKey();
-      if (adminPublicKeyTmp.toBase58() !== process.env.NEXT_PUBLIC_ADMIN_PK) {
-        log.error("deployToken: NEXT_PUBLIC_ADMIN_PK is invalid");
-        throw new Error("NEXT_PUBLIC_ADMIN_PK is invalid");
-      }
-    }
-    const sender = AURO_TEST
-      ? adminPrivateKey.toPublicKey()
-      : PublicKey.fromBase58(adminPublicKey);
+    const sender = PublicKey.fromBase58(adminPublicKey);
 
     if (DEBUG) console.log("initializing blockchain", chain);
     const net = await initBlockchain({ chain });
@@ -176,11 +159,7 @@ export async function deployToken(params: {
       adminContractPrivateKey: params.adminContractPrivateKey,
     };
 
-    const launchReply = await deployTokenApi({
-      params: launchParams,
-      name: "token:launch",
-      apiKeyAddress: sender.toBase58(),
-    });
+    const launchReply = await deployTokenApi(launchParams);
     if (launchReply.status !== 200) {
       updateTimelineItem({
         groupId,
@@ -247,27 +226,25 @@ export async function deployToken(params: {
       update: messages.txSigned,
     });
 
-    if (!AURO_TEST) {
-      const txResult = await mina?.sendTransaction(payloads.walletPayload);
-      if (DEBUG) console.log("Transaction result", txResult);
-      payloads.signedData = txResult?.signedData;
-      if (payloads.signedData === undefined) {
-        if (DEBUG) console.log("No signed data");
-        updateTimelineItem({
-          groupId,
-          update: {
-            lineId: "noUserSignature",
-            content: messages.noUserSignature.content,
-            status: "error",
-          },
-        });
-        log.error("deployToken: No user signature received");
+    const txResult = await mina?.sendTransaction(payloads.walletPayload);
+    if (DEBUG) console.log("Transaction result", txResult);
+    payloads.signedData = txResult?.signedData;
+    if (payloads.signedData === undefined) {
+      if (DEBUG) console.log("No signed data");
+      updateTimelineItem({
+        groupId,
+        update: {
+          lineId: "noUserSignature",
+          content: messages.noUserSignature.content,
+          status: "error",
+        },
+      });
+      log.error("deployToken: No user signature received");
 
-        return {
-          success: false,
-          error: "No user signature received",
-        };
-      }
+      return {
+        success: false,
+        error: "No user signature received",
+      };
     }
 
     updateTimelineItem({
@@ -284,7 +261,8 @@ export async function deployToken(params: {
     });
     payloads.sendTransaction = false;
 
-    const jobId = await proveTransaction(payloads);
+    const job = await proveTransactions([payloads]);
+    const jobId = job.status === 200 ? job.json.jobId : undefined;
 
     if (DEBUG) console.log("Sent transaction, jobId", jobId);
     if (jobId === undefined) {
@@ -304,31 +282,6 @@ export async function deployToken(params: {
         error: "Deploy transaction prove job failed",
       };
     }
-
-    // Record activity with pending txHash
-    const activityData: LaunchActivityData = {
-      adminContractAddress: adminContractPublicKey.toBase58(),
-      tokenSymbol: symbol,
-      decimals: decimals,
-      uri: uri,
-    };
-
-    await recordActivity({
-      userAddress: sender.toBase58(),
-      txHash: `pending-${jobId}`,
-      activityType: "LAUNCH",
-      tokenAddress: contractAddress.toBase58(),
-      chain: getPrismaChainName(),
-      activityData: activityData,
-      memo: memo,
-      jobId: jobId,
-    }).catch((error) => {
-      log.error("Failed to record launch activity", {
-        error,
-        jobId,
-        symbol,
-      });
-    });
 
     const jobIdMessage = (
       <>

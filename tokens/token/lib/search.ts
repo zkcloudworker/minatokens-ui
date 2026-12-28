@@ -1,22 +1,19 @@
-"use server";
+import "server-only";
 import { searchClient } from "@algolia/client-search";
 import { DeployedTokenInfo } from "./token";
 import { normalizeTokenInfoUrls } from "@/lib/arweave-url";
-import { Like, getUsersLikes } from "@/lib/likes";
 import {
   getAllTokensByAddress,
   BlockberryTokenData,
 } from "@/lib/blockberry-tokens";
-import { getChain, getAlgoliaChain } from "@/lib/chain";
-import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { getTokenIndexName } from "@/lib/algolia-index";
+import { getChain } from "@/lib/chain";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
-const algoliaChain = getAlgoliaChain();
 const log = logtail.with({
   chain,
   service: "search",
 });
-const DEBUG = debug();
 
 const { ALGOLIA_KEY, ALGOLIA_PROJECT } = process.env;
 if (ALGOLIA_KEY === undefined) throw new Error("ALGOLIA_KEY is undefined");
@@ -24,11 +21,7 @@ if (ALGOLIA_PROJECT === undefined)
   throw new Error("ALGOLIA_PROJECT is undefined");
 
 const client = searchClient(ALGOLIA_PROJECT, ALGOLIA_KEY);
-const indexName = `tokens-${algoliaChain}`;
-
-export async function algoliaGetCollectionList(): Promise<DeployedTokenInfo[]> {
-  return [];
-}
+const indexName = getTokenIndexName();
 
 export interface AlgoliaTokenList {
   hits: DeployedTokenInfo[];
@@ -50,29 +43,17 @@ export async function algoliaGetTokenList(params: {
   favorites: string[];
   issuedByAddress?: string;
   ownedByAddress?: string;
-  collectionAddress?: string;
 }): Promise<AlgoliaTokenList | undefined> {
-  console.log("algoliaGetTokenList", params);
   const {
     onlyFavorites,
     favorites,
     issuedByAddress,
     ownedByAddress,
-    collectionAddress,
   } = params;
 
   const query = params.query ?? "";
   const hitsPerPage = params.hitsPerPage ?? 100;
   const page = params.page ?? 0;
-  //if (DEBUG) console.log("algoliaGetTokenList", params);
-
-  //const likesIndexName = `token-likes-${chain}`;
-
-  // const result = await client.searchForFacetValues({
-  //   indexName,
-  //   facetName: "collectionName",
-  // });
-  // console.log("result", result);
 
   async function filterFromBlockberryTokens(
     blockberryTokensPromise: Promise<BlockberryTokenData[]> | undefined
@@ -135,7 +116,6 @@ export async function algoliaGetTokenList(params: {
         const filters = favorites
           .map((tokenAddress) => `tokenAddress:${tokenAddress}`)
           .join(" OR ");
-        console.time("favorites");
         const result = await client.searchSingleIndex({
           indexName,
           searchParams: {
@@ -146,7 +126,6 @@ export async function algoliaGetTokenList(params: {
             facetFilters: [`status:created`],
           },
         });
-        console.timeEnd("favorites");
         tokenList = result?.hits
           ? (result as unknown as AlgoliaTokenList)
           : undefined;
@@ -198,7 +177,6 @@ export async function algoliaGetTokenList(params: {
           : undefined;
       }
     } else {
-      console.time("else");
       const result = await client.searchSingleIndex({
         indexName,
         searchParams: {
@@ -208,52 +186,17 @@ export async function algoliaGetTokenList(params: {
           facetFilters: [`status:created`],
         },
       });
-      console.timeEnd("else");
       tokenList = result?.hits
         ? (result as unknown as AlgoliaTokenList)
         : undefined;
     }
 
-    /*
-{
-    "hits": DeployedTokenInfo[],
-    "nbHits": 2,
-    "page": 0,
-    "nbPages": 1,
-    "hitsPerPage": 100,
-    "exhaustiveNbHits": true,
-    "exhaustiveTypo": true,
-    "exhaustive": {
-        "nbHits": true,
-        "typo": true
-    },
-    "query": "",
-    "params": "hitsPerPage=100&page=0",
-    "renderingContent": {},
-    "processingTimeMS": 1,
-    "processingTimingsMS": {
-        "_request": {
-            "roundTrip": 80
-        },
-        "getIdx": {
-            "load": {
-                "total": 1
-            },
-            "total": 1
-        },
-        "total": 1
-    },
-    "serverTimeMS": 2
-}
-    */
     // Strip the now-broken `/filename` suffix from arweave image/uri URLs.
     if (tokenList?.hits) {
       tokenList.hits = tokenList.hits.map(normalizeTokenInfoUrls);
     }
-    console.log("tokenList", tokenList?.hits?.length);
     return tokenList;
   } catch (error: any) {
-    console.log("error", error);
     log.info("algoliaGetToken error:", {
       error: error?.message ?? String(error),
       params,

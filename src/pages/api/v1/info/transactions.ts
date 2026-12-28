@@ -1,4 +1,3 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { getTransactions } from "@/lib/api/info/blockberry";
 import {

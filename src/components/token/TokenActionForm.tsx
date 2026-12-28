@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react/no-unescaped-entities */
 import React, { useState } from "react";
-import { checkAddress } from "@/lib/address";
+import { checkAddress } from "@/actions/info";
 import { TokenActionFormData } from "@/context/action";
 
 export interface TokenActionFormProps {
@@ -31,9 +31,13 @@ export function TokenActionForm({
     index: number,
     e: React.ChangeEvent<HTMLInputElement>
   ) {
-    const newAddresses = [...data.addresses];
-    newAddresses[index].address = e.target.value;
-    onChange({ ...data, addresses: newAddresses });
+    const address = e.target.value;
+    onChange({
+      ...data,
+      addresses: data.addresses.map((item, i) =>
+        i === index ? { ...item, address } : item
+      ),
+    });
 
     const isValid =
       e.target.value.length === 0 ? true : await checkAddress(e.target.value);
@@ -110,7 +114,7 @@ export function TokenActionForm({
                 <div className="w-1/5">
                   <input
                     type="number"
-                    className="h-12 w-full border border-r-0 border-jacarta-100 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
+                    className="h-12 w-full border border-r-0 border-jacarta-100 px-3 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
                     placeholder="amount"
                     value={address.amount ?? ""}
                     onChange={(e) => {
@@ -132,7 +136,7 @@ export function TokenActionForm({
                 <div className="w-4/5">
                   <input
                     type="text"
-                    className="h-12 w-full rounded-r-lg border border-jacarta-100 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
+                    className="h-12 w-full rounded-r-lg border border-jacarta-100 px-3 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
                     placeholder="address (B62...)"
                     value={address.address ?? ""}
                     onChange={(e) => onChangeAddress(index, e)}

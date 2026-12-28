@@ -3,26 +3,29 @@ import { useTokenDetails } from "@/context/details";
 import { TokenStats } from "@/components/pages/item/TokenStats";
 import Image from "next/image";
 import Link from "next/link";
-import { algoliaGetToken } from "@/lib/algolia";
+import {
+  algoliaGetToken,
+  getOrderbook,
+  getTokenHoldersByTokenId,
+  getTokenState,
+  getTransactionsByToken,
+} from "@/actions/info";
+import { canOptimizeImage } from "@/lib/arweave-url";
 import { DeployedTokenInfo, TokenState } from "@/tokens/lib/token";
 import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
 import { AddressContext } from "@/context/address";
-import { writeLike, getLike, likesCount } from "@/lib/likes";
+import { writeLike, getLike, likesCount } from "@/actions/user";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { getTokenState } from "@/tokens/lib/state";
 import { socials_item } from "@/data/socials";
-import {
+import type {
   BlockberryTokenHolder,
-  getTokenHoldersByTokenId,
   BlockberryTokenTransaction,
-  getTransactionsByToken,
 } from "@/lib/blockberry-tokens";
 import { explorerTokenUrl, explorerAccountUrl } from "@/lib/chain";
-import { getOrderbook } from "@/lib/trade";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { Order } from "@/components/orderbook/OrderBook";
 import { BuySellDialog } from "@/components/orderbook/BuySell";
-import { MesaUpgradeButton } from "@/components/mesa/MesaUpgrade";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
 
 function formatBalance(num: number | undefined): string {
@@ -44,7 +47,7 @@ export function Socials({ icon, svgPath }: { icon: string; svgPath: string }) {
         className="h-12 w-12 fill-jacarta-300 group-hover:fill-accent dark:group-hover:fill-white"
         role="img"
         xmlns="http://www.w3.org/2000/svg"
-        viewBox={icon == "discord" ? "0 0 640 512" : "0 0 512 512"}
+        viewBox={icon === "discord" ? "0 0 640 512" : "0 0 512 512"}
       >
         <path d={svgPath}></path>
       </svg>
@@ -119,22 +122,24 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
         offers.length === 0
           ? null
           : ({
-            amount: Number(offers[0].amount) / 10 ** (item?.decimals ?? 9),
-            price: Number(offers[0].price) / 10 ** 9,
+            amount: fromUnits(offers[0].amount, item?.decimals ?? 9),
+            price: fromChainPrice(offers[0].price, item?.decimals ?? 9),
+            chainPrice: Number(offers[0].price),
             address: offers[0].offerAddress,
             type: "offer",
-          } as Order);
+          } satisfies Order);
 
       if (offer) setOffer(offer);
       const bid: Order | null =
         bids.length === 0
           ? null
           : ({
-            amount: Number(bids[0].amount) / 10 ** (item?.decimals ?? 9),
-            price: Number(bids[0].price) / 10 ** 9,
+            amount: fromUnits(bids[0].amount, MINA_DECIMALS),
+            price: fromChainPrice(bids[0].price, item?.decimals ?? 9),
+            chainPrice: Number(bids[0].price),
             address: bids[0].bidAddress,
             type: "bid",
-          } as Order);
+          } satisfies Order);
       if (bid) setBid(bid);
       setIsPriceLoaded(true);
     };
@@ -221,7 +226,6 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
       if (tokenAddress && item && !tokenState) {
         const tokenStateResult = await getTokenState({
           tokenAddress,
-          info: item,
         });
 
         if (tokenStateResult?.success)
@@ -315,6 +319,9 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                   width={540}
                   height={670}
                   src={item?.image ?? "/launchpad.png"}
+                  unoptimized={
+                    !canOptimizeImage(item?.image ?? "/launchpad.png")
+                  }
                   alt="token image"
                   className="cursor-pointer rounded-2.5xl w-[100%]"
                   data-bs-toggle="modal"
@@ -335,6 +342,9 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                       width={787}
                       height={984}
                       src={item?.image ?? "/launchpad.png"}
+                      unoptimized={
+                        !canOptimizeImage(item?.image ?? "/launchpad.png")
+                      }
                       alt="token image"
                       className="w-full rounded-[0.625rem]"
                       loading="lazy"
@@ -371,36 +381,6 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                 <div className="mb-4 font-display text-4xl font-semibold text-jacarta-700 dark:text-white">
                   {item?.name ? item.name : ""}
                 </div>
-                {/* Collection */}
-                <div className="flex items-center">
-                  <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-green dark:border-jacarta-600"
-                    data-tippy-content="Verified Collection"
-                  >
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      width="24"
-                      height="24"
-                      className="h-[.875rem] w-[.875rem] fill-white"
-                    >
-                      <path fill="none" d="M0 0h24v24H0z"></path>
-                      <path d="M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z"></path>
-                    </svg>
-                  </span>
-                </div>
-
-                {/* Mesa verification-key upgrade (testnet-gated) */}
-                <div className="ml-auto flex flex-wrap gap-2">
-                  <MesaUpgradeButton address={tokenAddress} label="Mesa: token" />
-                  {(tokenState as any)?.adminAddress && (
-                    <MesaUpgradeButton
-                      address={(tokenState as any).adminAddress}
-                      label="Mesa: admin"
-                    />
-                  )}
-                </div>
-
                 {/* Likes / Actions */}
                 {/* <div className="ml-auto flex space-x-2">
                   
@@ -491,12 +471,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                 </span>
                 <span className="text-sm text-jacarta-400 dark:text-jacarta-300">
                   Supply:{" "}
-                  {item?.totalSupply
-                    ? item?.totalSupply.toLocaleString(undefined, {
-                      minimumFractionDigits: 0,
-                      maximumFractionDigits: 2,
-                    })
-                    : ""}
+                  {item?.totalSupply?.toLocaleString(undefined, {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 2,
+                  })}
                 </span>
                 <div className="flex items-center space-x-1 rounded-xl border border-jacarta-100 bg-white py-2 px-4 dark:border-jacarta-600 dark:bg-jacarta-700">
                   <span

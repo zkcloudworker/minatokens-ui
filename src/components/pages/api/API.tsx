@@ -3,13 +3,11 @@
 import React, { useEffect, useState, useContext, useRef, FC } from "react";
 import { AddressContext } from "@/context/address";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { Mainnet, Devnet, Zeko } from "@silvana-one/api";
+import { Mainnet, Devnet } from "@silvana-one/api";
 import { Chain, APIKeyCalls } from "@prisma/client";
-import { getApiCalls } from "@/lib/api-calls";
+import { getApiCalls } from "@/actions/user";
 import Image from "next/image";
 import Pagination from "@/components/common/Pagination";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
-import NotAvailable from "@/components/pages/NotAvailable";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
 
@@ -17,8 +15,6 @@ const chains: { name: string; value: Chain | undefined }[] = [
   { name: "All Chains", value: undefined },
   { name: "Mina mainnet", value: "mina_mainnet" },
   { name: "Mina devnet", value: "mina_devnet" },
-  { name: "Zeko mainnet", value: "zeko_mainnet" },
-  { name: "Zeko devnet", value: "zeko_devnet" },
 ];
 
 function getChainName(chain: Chain): string | undefined {
@@ -27,12 +23,11 @@ function getChainName(chain: Chain): string | undefined {
 const categories = [
   "All endpoints",
   "info",
-  "deploy",
+  "token",
+  "nft",
   "transaction",
-  "prove",
-  "result",
-  "tx-status",
-  "faucet",
+  "cms",
+  "activity",
 ];
 const timeOptions = [
   { value: "1-hour", label: "Last 1 Hour", seconds: 3600 },
@@ -80,33 +75,12 @@ function timeString(time: Date): string {
   });
 }
 
-/*
-    function getResult(json: any): string | undefined {
-      switch (name) {
-        case "tx-result":
-          return (json as TransactionResult)?.hash;
-        case "tx-status":
-          return (json as TransactionStatus)?.status;
-        case "faucet":
-          return (json as FaucetResponse)?.hash;
-        case "prove":
-          return (json as JobId)?.jobId;
-        default:
-          return undefined;
-      }
-    }
-*/
-
 function explorerUrl(chain: Chain, hash: string): string {
   switch (chain) {
     case "mina_mainnet":
       return Mainnet.explorerTransactionUrl + hash;
     case "mina_devnet":
       return Devnet.explorerTransactionUrl + hash;
-    case "zeko_mainnet":
-      return Zeko.explorerTransactionUrl + hash; // TODO: fix after Zeko mainnet is launched
-    case "zeko_devnet":
-      return Zeko.explorerTransactionUrl + hash;
     default:
       return "";
   }
@@ -134,7 +108,7 @@ function showResult(params: {
         {error ?? "None"}
       </span>
     );
-  if (endpoint === "tx-status" && result)
+  if (endpoint === "transaction:status" && result)
     return (
       <span
         className={`text-${
@@ -149,7 +123,7 @@ function showResult(params: {
       </span>
     );
 
-  if (endpoint === "prove" && result)
+  if (endpoint === "transaction:prove" && result)
     return (
       <span>
         <a
@@ -162,20 +136,7 @@ function showResult(params: {
         </a>
       </span>
     );
-  if (endpoint === "faucet" && result)
-    return (
-      <span>
-        <a
-          href={explorerUrl(chain, result)}
-          className="text-accent hover:underline"
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          {result}
-        </a>
-      </span>
-    );
-  if (endpoint === "proof" && result)
+  if (endpoint === "transaction:proof" && result)
     if (JobStatus.find((s) => s.name === result))
       return (
         <span
@@ -207,19 +168,17 @@ function showResult(params: {
 }
 
 const maxResponseTimeMs = [
-  { endpoint: "info", max: 1000 },
-  { endpoint: "deploy", max: 10000 },
-  { endpoint: "transaction", max: 10000 },
-  { endpoint: "nft", max: 1000 },
-  { endpoint: "prove", max: 2000 },
-  { endpoint: "result", max: 1000 },
-  { endpoint: "tx-status", max: 3000 },
-  { endpoint: "faucet", max: 1000 },
-  { endpoint: "default", max: 1000 },
+  { endpoint: "transaction:status", max: 3000 },
+  { endpoint: "transaction:proof", max: 1000 },
+  { endpoint: "transaction:", max: 2000 },
+  { endpoint: "token:", max: 10000 },
+  { endpoint: "nft:", max: 10000 },
 ];
 
 function showResponseTime(endpoint: string, responseTimeMs: number) {
-  const max = maxResponseTimeMs.find((elm) => elm.endpoint === endpoint)?.max;
+  const max = maxResponseTimeMs.find((elm) =>
+    endpoint.startsWith(elm.endpoint)
+  )?.max;
   if (!responseTimeMs) return "";
   const minutes = Math.floor(responseTimeMs / 60000);
   const seconds = Math.floor((responseTimeMs % 60000) / 1000);
@@ -259,8 +218,10 @@ const API: React.FC = () => {
   ]);
   const [totalPages, setTotalPages] = useState<number>(1);
   const { address, setAddress } = useContext(AddressContext);
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const [userActive, setUserActive] = useState(true);
+  // the key stays only in the memory of this page
+  const [apiKey, setApiKey] = useState("");
+  const [apiKeyError, setApiKeyError] = useState<string | undefined>(undefined);
   const inactivityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -328,16 +289,26 @@ const API: React.FC = () => {
   }
 
   const fetchApiCalls = async () => {
-    const address = await getAddress(false);
-    if (address) {
-      const { data, totalPages } = await getApiCalls({
-        address,
+    if (!apiKey) {
+      setApiCalls([]);
+      setTotalPages(1);
+      setApiKeyError(undefined);
+      return;
+    }
+    try {
+      const result = await getApiCalls(apiKey, {
         chain: activeBlockchainOption?.value,
         endpoint: activeCategory === categories[0] ? undefined : activeCategory,
         timePeriod: activeTimeOption.seconds,
         page,
         itemsPerPage: 10,
       });
+      if ("error" in result) {
+        setApiCalls([]);
+        setTotalPages(1);
+        setApiKeyError(result.error);
+        return;
+      }
 
       // const allStatuses: string[] = [
       //   "All statuses",
@@ -346,20 +317,15 @@ const API: React.FC = () => {
       //     .map((elm) => elm.toString()),
       // ];
       // setStatusList(allStatuses);
-      setApiCalls(data);
-      setTotalPages(totalPages);
+      setApiKeyError(undefined);
+      setApiCalls(result.data);
+      setTotalPages(result.totalPages);
+    } catch (error) {
+      console.error("fetchApiCalls", error);
     }
   };
 
   useEffect(() => {
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
-
-  useEffect(() => {
-    if (DEBUG) console.log("address", address);
     fetchApiCalls();
 
     // Only set up polling interval if we're on page 1 and user is active
@@ -377,7 +343,7 @@ const API: React.FC = () => {
       }
     };
   }, [
-    address,
+    apiKey,
     activeBlockchainOption,
     activeCategory,
     activeTimeOption,
@@ -402,7 +368,6 @@ const API: React.FC = () => {
 
   return (
     <>
-      {isAvailable && (
         <section className="relative py-24">
           <picture className="pointer-events-none absolute inset-x-0 top-0 -z-10 dark:hidden">
             <Image
@@ -499,6 +464,29 @@ const API: React.FC = () => {
               </button>
             </div>
 
+            <div className="mb-8">
+              <label
+                htmlFor="api-key"
+                className="mb-2 block font-display text-jacarta-700 dark:text-white"
+              >
+                Enter your API key to see your requests
+              </label>
+              <input
+                id="api-key"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value.trim())}
+                className="w-full max-w-xl rounded-lg border border-jacarta-100 px-3 py-3 hover:ring-2 hover:ring-accent/10 focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white"
+              />
+              {apiKeyError && (
+                <p className="mt-2 text-red" role="alert">
+                  {apiKeyError}
+                </p>
+              )}
+            </div>
+
             {/* Filters */}
             <div className="mb-8 flex flex-wrap items-center justify-between">
               <div className="flex flex-wrap items-center">
@@ -533,7 +521,7 @@ const API: React.FC = () => {
                           key={i}
                           className="cursor-pointer"
                         >
-                          {activeCategory == elm ? (
+                          {activeCategory === elm ? (
                             <div className="dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600">
                               <span className="text-jacarta-700 dark:text-white">
                                 {elm}
@@ -596,7 +584,7 @@ const API: React.FC = () => {
                           key={i}
                           className="cursor-pointer"
                         >
-                          {activeBlockchainOption == elm ? (
+                          {activeBlockchainOption === elm ? (
                             <div className="dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600">
                               <span className="text-jacarta-700 dark:text-white">
                                 {elm.name}
@@ -740,13 +728,13 @@ const API: React.FC = () => {
                         onClick={() => setActiveTimeOption(elm)}
                         key={i}
                         className={
-                          activeTimeOption == elm
+                          activeTimeOption === elm
                             ? "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm text-jacarta-700 transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                             : "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                         }
                       >
                         {elm.label}
-                        {activeTimeOption == elm && (
+                        {activeTimeOption === elm && (
                           <svg
                             xmlns="http://www.w3.org/2000/svg"
                             viewBox="0 0 24 24"
@@ -881,8 +869,6 @@ const API: React.FC = () => {
             </div>
           </div>
         </section>
-      )}
-      {!isAvailable && <NotAvailable />}
     </>
   );
 };

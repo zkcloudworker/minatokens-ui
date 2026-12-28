@@ -1,11 +1,9 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { getActivityStats } from "@/lib/activity";
 import { GetActivityStatsParams, ActivityStats } from "@/lib/activity-types";
 import { ApiResponse } from "@/lib/api/api-types";
-import { Chain } from "@prisma/client";
 import { convertToPrismaChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 
 const log = logtail.with({
   service: "activity:stats",
@@ -37,10 +35,14 @@ async function getStats(props: {
   try {
     const { userAddress, tokenAddress, chain, start, end } = props.params;
 
+    const prismaChain = convertToPrismaChain(chain);
+    if (chain && !prismaChain)
+      return { status: 400, json: { error: "Chain not supported" } };
+
     const params: GetActivityStatsParams = {
       userAddress,
       tokenAddress,
-      chain: convertToPrismaChain(chain) as Chain | undefined,
+      chain: prismaChain,
       startDate: start ? new Date(start * 1000) : undefined,
       endDate: end ? new Date(end * 1000) : undefined,
     };

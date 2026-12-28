@@ -15,14 +15,11 @@ import { AddressContext } from "@/context/address";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import {
   getChain,
-  getSiteType,
   getSiteName,
   explorerAccountUrl,
 } from "@/lib/chain";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
 
 const chain = getChain();
-const siteType = getSiteType();
 
 type TokenHeaderProps = {
   showSearch?: boolean;
@@ -33,13 +30,9 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
 }: TokenHeaderProps) => {
   const { setSearch } = useContext(SearchContext);
   const { address, setAddress } = useContext(AddressContext);
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
 
   useEffect(() => {
     addMobileMenuToggle();
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-    });
     return () => {
       removeMenuActive();
     };
@@ -87,7 +80,6 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
       >
         <div className="flex items-center justify-between px-6 py-6 xl:px-24 ">
           {/* Logo */}
-          {siteType === "token" && (
             <Link href="/" className="shrink-0">
               <Image
                 width={64}
@@ -107,48 +99,16 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
                 {getSiteName()}
               </div>
               <div className="text-jacarta-900 dark:text-white -ms-3 text-xs text-center">
-                {chain === "mina:mainnet"
-                  ? "mainnet beta"
-                  : chain === "zeko:testnet"
-                  ? "testnet"
-                  : chain === "mina:testnet"
-                  ? "testnet"
-                  : "devnet"}
+                {chain === "mina:mainnet" ? "mainnet beta" : "devnet"}
               </div>
             </Link>
-          )}
-          {siteType === "nft" && (
-            <Link href="/" className="shrink-0">
-              <div className="flex items-center">
-                <Image
-                  width={64}
-                  height={64}
-                  src="/img/minanft.png"
-                  className="dark:hidden"
-                  alt="NFT Standard"
-                />
-                <Image
-                  width={64}
-                  height={64}
-                  src="/img/minanft.png"
-                  className="hidden dark:block"
-                  alt="NFT Standard"
-                />
-                <div className="text-jacarta-900 dark:text-white ml-3">
-                  {getSiteName()}
-                </div>
-              </div>
-            </Link>
-          )}
-          {isAvailable && (
             <nav className="navbar w-full hidden lg:block xl:ml-[8%] --border">
               <ul className="flex flex-col lg:flex-row">
                 <Nav />
               </ul>
             </nav>
-          )}
           {/* Search */}
-          {showSearch && isAvailable && (
+          {showSearch && (
             <form
               onSubmit={(e) => e.preventDefault()}
               className="relative ml-12 hidden basis-3/12 lg:block xl:ml-[8%] --border"
@@ -182,39 +142,21 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
                 <Image
                   width={56}
                   height={66}
-                  src={
-                    siteType === "nft"
-                      ? "/img/minanft.png"
-                      : "/img/zkCloudWorker-logo.png"
-                  }
+                  src="/img/zkCloudWorker-logo.png"
                   className="--max-h-7 dark:hidden"
-                  alt={
-                    siteType === "nft"
-                      ? "MinaNFT"
-                      : "MinaTokens | MINA Launchpad"
-                  }
+                  alt="MinaTokens | MINA Launchpad"
                 />
                 <Image
                   width={56}
                   height={56}
-                  src={
-                    siteType === "nft"
-                      ? "/img/minanft.png"
-                      : "/img/zkCloudWorker-logo.png"
-                  }
+                  src="/img/zkCloudWorker-logo.png"
                   className="hidden --max-h-7 dark:block"
-                  alt={
-                    siteType === "nft"
-                      ? "MinaNFT"
-                      : "MinaTokens | MINA Launchpad"
-                  }
+                  alt="MinaTokens | MINA Launchpad"
                 />
                 <div className="text-jacarta-900 dark:text-white -ms-3">
-                  {siteType === "nft" ? "MinaNFT" : "MinaTokens"}
+                  MinaTokens
                 </div>
               </Link>
-              {isAvailable && (
-                <>
                   {/* Mobile Menu Close */}
                   <button
                     className="js-mobile-close group ml-2 flex h-10 w-10 items-center justify-center rounded-full border border-jacarta-100 bg-white transition-colors hover:border-transparent hover:bg-accent focus:border-transparent focus:bg-accent dark:border-transparent dark:bg-white/[.15] dark:hover:bg-accent"
@@ -231,10 +173,8 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
                       <path d="M12 10.586l4.95-4.95 1.414 1.414-4.95 4.95 4.95 4.95-1.414 1.414-4.95-4.95-4.95 4.95-1.414-1.414 4.95-4.95-4.95-4.95L7.05 5.636z" />
                     </svg>
                   </button>
-                </>
-              )}
             </div>
-            {isAvailable && showSearch && (
+            {showSearch && (
               <>
                 {/* Mobile Search */}
                 <form
@@ -263,7 +203,6 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
             )}
 
             {/* Primary Nav */}
-            {isAvailable && (
               <nav
                 className={`navbar w-full lg:hidden ${
                   !showSearch ? "mt-36" : ""
@@ -273,7 +212,6 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
                   <Nav />
                 </ul>
               </nav>
-            )}
 
             <div className="mt-10 w-full lg:hidden">
               <hr className="my-5 h-px border-0 bg-jacarta-100 dark:bg-jacarta-600" />

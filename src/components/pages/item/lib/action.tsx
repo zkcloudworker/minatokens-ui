@@ -9,7 +9,6 @@ import {
 } from "@/tokens/lib/token";
 import { TokenActionStatistics, transactionStore } from "@/context/action";
 import { TokenActionFormData } from "@/context/action";
-import { checkMintData } from "@/lib/address";
 import {
   explorerAccountUrl,
   explorerTokenUrl,
@@ -19,6 +18,7 @@ import {
 import { connectWallet, getWalletInfo } from "@/lib/wallet";
 import { debug } from "@/lib/debug";
 import { sleep } from "@/lib/sleep";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { apiTokenTransaction } from "../../../launch/lib/api-transaction";
 import {
   TimeLineItem,
@@ -33,10 +33,9 @@ import {
   GroupId,
   UpdateTimelineItemFunction,
 } from "../../../launch/lib/messages";
-import { getAccountNonce } from "@/lib/nonce";
 import { waitForProveJob } from "../../../launch/lib/mina-tx";
 import { log } from "@/lib/log";
-import { AccountBalance, getBalances } from "@/lib/api/info/token-info";
+import { bidInfo, getAccountNonce, getBalances, offerInfo } from "@/actions/info";
 const chain = getChain();
 const chainId = getChain();
 const DEBUG = debug();
@@ -87,6 +86,27 @@ export function getActionStatistics(params: {
   };
   if (DEBUG) console.log("getActionStatistics result", { params, result });
   return result;
+}
+
+/** A new offer or bid can be not visible for some seconds after its transaction is in a block. */
+async function refreshOrder(params: {
+  tokenAddress: string;
+  offerAddress?: string;
+  bidAddress?: string;
+}): Promise<void> {
+  const { tokenAddress, offerAddress, bidAddress } = params;
+  if (!offerAddress && !bidAddress) return;
+  try {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { status } = offerAddress
+        ? await offerInfo({ tokenAddress, offerAddress })
+        : await bidInfo({ tokenAddress, bidAddress: bidAddress ?? "" });
+      if (status === 200) return;
+      await sleep(10000);
+    }
+  } catch (error) {
+    log.error("refreshOrder", { error, ...params });
+  }
 }
 
 export async function tokenAction(params: {
@@ -216,7 +236,7 @@ export async function tokenAction(params: {
       <>
         Building {txsToProcess}{" "}
         <a
-          href={`${explorerTokenUrl()}/${tokenId}`}
+          href={`${explorerTokenUrl()}${tokenId}`}
           className="text-accent hover:underline"
           target="_blank"
           rel="noopener noreferrer"
@@ -400,7 +420,13 @@ export async function tokenAction(params: {
       if ("amount" in item) {
         const amountMsg = (
           <>
-            Amount: {item.amount / 1_000_000_000}{" "}
+            Amount:{" "}
+            {fromUnits(
+              item.amount,
+              item.txType === "token:bid:withdraw"
+                ? MINA_DECIMALS
+                : tokenState.decimals
+            )}{" "}
             <a
               href={`${explorerTokenUrl()}${tokenId}`}
               className="text-accent hover:underline"
@@ -421,7 +447,7 @@ export async function tokenAction(params: {
       if ("price" in item && item.price) {
         timeLineItems.push({
           lineId: "price",
-          content: `Price: ${item.price / 1_000_000_000}`,
+          content: `Price: ${fromChainPrice(item.price, tokenState.decimals)}`,
           status: "success",
         });
       }
@@ -490,7 +516,11 @@ export async function tokenAction(params: {
         successTitle: `${symbol} tokens ${successAction}`,
         errorTitle: `Failed to ${action} ${symbol} tokens`,
         lines: [messages.txMint, ...timeLineItems],
-        requiredForSuccess: ["txIncluded"],
+        // an airdrop has one transaction for every recipient, see waitForProveJob
+        requiredForSuccess:
+          item.txType === "token:airdrop" && item.recipients.length > 1
+            ? item.recipients.map((_, index) => `txIncluded ${index + 1}`)
+            : ["txIncluded"],
       });
 
       if (item.txType === undefined) {
@@ -561,6 +591,19 @@ export async function tokenAction(params: {
           })),
           tokenAddress,
         }),
+      }).then(async (included) => {
+        // the server reads the changed offer or bid from the blockchain
+        if (included)
+          await refreshOrder({
+            tokenAddress,
+            offerAddress:
+              "offerAddress" in item
+                ? item.offerAddress
+                : mintResult.offerAddress,
+            bidAddress:
+              "bidAddress" in item ? item.bidAddress : mintResult.bidAddress,
+          });
+        return included;
       });
       txPromises.push(waitForMintJobPromise);
       if (isError()) return; // TODO: add error handling like in launch
@@ -569,7 +612,7 @@ export async function tokenAction(params: {
       <>
         Built {txsToProcess}{" "}
         <a
-          href={`${explorerTokenUrl()}/${tokenId}`}
+          href={`${explorerTokenUrl()}${tokenId}`}
           className="text-accent hover:underline"
           target="_blank"
           rel="noopener noreferrer"

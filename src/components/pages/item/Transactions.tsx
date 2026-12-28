@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BlockberryTokenTransaction } from "@/lib/blockberry-tokens";
+import type { BlockberryTokenTransaction } from "@/lib/blockberry-tokens";
 import { explorerTransactionUrl, getChain } from "@/lib/chain";
 const chain = getChain();
 

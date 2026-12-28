@@ -5,10 +5,14 @@ import {
   LineId,
   messages,
 } from "./messages";
-import { getResult } from "@/lib/token-api";
-import { TokenInfo, TokenAction } from "@/tokens/lib/token";
-import { getTxStatusFast } from "@/lib/txstatus-fast";
-import { verifyFungibleTokenState } from "@/tokens/lib/verify";
+import { registerToken } from "@/actions/content";
+import { getBalances } from "@/actions/info";
+import {
+  getResult,
+  getTxStatusFast,
+  sendJobTransaction,
+} from "@/actions/transaction";
+import type { TokenAction } from "@/tokens/lib/token";
 import { sleep } from "@/lib/sleep";
 import { debug } from "@/lib/debug";
 import {
@@ -17,10 +21,8 @@ import {
   explorerTransactionUrl,
   explorerAccountUrl,
 } from "@/lib/chain";
-import { sendTransaction } from "@/lib/send";
 import { log } from "@/lib/log";
-import { AccountBalance, getBalances } from "@/lib/api/info/token-info";
-import { confirmActivity, updateActivityTxHash } from "@/lib/activity";
+import type { AccountBalance } from "@/lib/api/info/token-info";
 const chain = getChain();
 const DEBUG = debug();
 
@@ -102,12 +104,10 @@ export async function waitForProveJob(params: {
   for (let i = 0; i < length; i++) {
     const txResult = result?.results[i];
     const transaction = txResult.tx;
-    const msg = messages.txSent;
     const lineId = length > 1 ? ` ${i + 1}` : "";
-    msg.lineId = "txSent" + lineId;
     updateTimelineItem({
       groupId,
-      update: msg,
+      update: { ...messages.txSent, lineId: "txSent" + lineId },
     });
 
     if (!transaction) {
@@ -116,7 +116,7 @@ export async function waitForProveJob(params: {
     }
 
     const start = Date.now();
-    let sendResult = await sendTransaction(transaction);
+    let sendResult = await sendJobTransaction({ jobId, index: i });
     const TIMEOUT = 1000 * 60 * 30;
     let attempt = 1;
     while (
@@ -154,7 +154,7 @@ export async function waitForProveJob(params: {
           chain,
         });
       await sleep(5000 * attempt);
-      sendResult = await sendTransaction(transaction);
+      sendResult = await sendJobTransaction({ jobId, index: i });
     }
     if (DEBUG)
       console.log(
@@ -187,15 +187,6 @@ export async function waitForProveJob(params: {
       );
       return false;
     }
-
-    // Update activity with real transaction hash
-    await updateActivityTxHash(jobId, sendResult.hash).catch((error) => {
-      log.error("waitForProveJob: Failed to update activity txHash", {
-        error,
-        jobId,
-        txHash: sendResult.hash,
-      });
-    });
 
     includedPromises.push(
       waitForMinaTx({
@@ -350,11 +341,9 @@ export async function waitForMinaTx(params: {
       status: "success",
     },
   });
-  const msg = messages.txIncluded;
-  msg.lineId = "txIncluded" + lineId;
   updateTimelineItem({
     groupId,
-    update: msg,
+    update: { ...messages.txIncluded, lineId: "txIncluded" + lineId },
   });
 
   let delay = 10000;
@@ -415,14 +404,6 @@ export async function waitForMinaTx(params: {
     },
   });
 
-  // Confirm activity in database
-  await confirmActivity({ txHash: hash }).catch((error) => {
-    log.error("waitForMinaTx: Failed to confirm activity", {
-      error,
-      hash,
-    });
-  });
-
   // if (
   //   type === "launch" ||
   //   type === "mint" ||
@@ -440,61 +421,25 @@ export async function waitForMinaTx(params: {
   return true;
 }
 
+/** Waits until the server finds the deployed contracts and adds the token to the search. */
 export async function waitForContractVerification(params: {
   tokenAddress: string;
-  adminContractAddress: string;
-  adminAddress: string;
   tokenId: string;
   groupId: GroupId;
   updateTimelineItem: UpdateTimelineItemFunction;
-  info: TokenInfo;
+  /** what `pinTokenMetadata` has returned */
+  metadata: { hash: string; metadata: string; receipt: string };
 }): Promise<boolean> {
-  const {
-    groupId,
-    updateTimelineItem,
-    tokenAddress,
-    adminContractAddress,
-    adminAddress,
-    info,
-    tokenId,
-  } = params;
+  const { groupId, updateTimelineItem, tokenAddress, tokenId, metadata } =
+    params;
 
   let count = 0;
-  const timestamp = Date.now();
   let verified = false;
-  try {
-    verified = await verifyFungibleTokenState({
-      tokenContractAddress: tokenAddress,
-      adminContractAddress,
-      adminAddress,
-      info,
-      created: timestamp,
-      updated: timestamp,
-      tokenId,
-      rating: 100,
-      status: "created",
-    });
-  } catch (error) {
-    log.error("Error verifying token contract state", { error });
-  }
-  if (DEBUG)
-    console.log("Waiting for contract state to be verified...", verified);
-  while (!verified && count++ < 100) {
-    if (DEBUG)
-      console.log("Waiting for contract state to be verified...", verified);
-    await sleep(10000);
+  while (!verified && count < 100) {
+    if (count > 0) await sleep(10000);
+    count++;
     try {
-      verified = await verifyFungibleTokenState({
-        tokenContractAddress: tokenAddress,
-        adminContractAddress,
-        adminAddress,
-        tokenId,
-        info,
-        created: timestamp,
-        updated: timestamp,
-        rating: 100,
-        status: "created",
-      });
+      verified = await registerToken({ tokenAddress, ...metadata });
     } catch (error) {
       log.error("Error verifying token contract state", { error });
     }

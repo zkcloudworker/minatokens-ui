@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, ChangeEvent, DragEvent } from "react";
 import Image from "next/image";
+import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/image-type";
 
 export interface FileUploadProps {
   setImage: (image: File) => void;
@@ -10,7 +11,22 @@ export interface FileUploadProps {
 
 export function FileUpload({ setImage, setImageURL, url }: FileUploadProps) {
   const [dragging, setDragging] = useState<boolean>(false);
-  //const [imagePreview, setImagePreview] = useState<string>(url || "/token.png");
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  const chooseImage = (file: File | undefined) => {
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      setError("Please choose a PNG, JPEG, GIF or WebP image");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError("This image is larger than 3 MB");
+      return;
+    }
+    setError(undefined);
+    setImage(file);
+    setImageURL(URL.createObjectURL(file)); // Set the image preview
+  };
 
   const handleDragEnter = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -29,21 +45,11 @@ export function FileUpload({ setImage, setImageURL, url }: FileUploadProps) {
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      //setImagePreview(url);
-      setImage(file);
-      setImageURL(url);
-    }
+    chooseImage(e.dataTransfer.files[0]);
   };
 
   const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setImage(file);
-      setImageURL(URL.createObjectURL(file)); // Set the image preview
-    }
+    chooseImage(e.target.files?.[0]);
   };
 
   return (
@@ -66,7 +72,7 @@ export function FileUpload({ setImage, setImageURL, url }: FileUploadProps) {
           <div className="group absolute -right-3 -bottom-2 h-8 w-8 overflow-hidden rounded-full border border-jacarta-100 bg-white text-center hover:border-transparent hover:bg-accent">
             <input
               type="file"
-              accept="image/*"
+              accept={IMAGE_TYPES.join(",")}
               onChange={handleImageChange}
               className="absolute top-0 left-0 w-full h-full cursor-pointer opacity-0"
             />
@@ -90,8 +96,14 @@ export function FileUpload({ setImage, setImageURL, url }: FileUploadProps) {
           Token Image
         </span>
         <p className="text-sm leading-normal dark:text-jacarta-300">
-          Upload an image or GIF (max 5MB). Drag and drop supported.
+          Upload a PNG, JPEG, GIF or WebP image (max 3 MB). Drag and drop
+          supported.
         </p>
+        {error && (
+          <p className="mt-1 text-sm text-red" role="alert">
+            {error}
+          </p>
+        )}
       </div>
     </div>
   );

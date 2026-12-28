@@ -1,13 +1,13 @@
-"use server";
+import "server-only";
 import { algoliasearch } from "algoliasearch";
 const { ALGOLIA_KEY, ALGOLIA_PROJECT } = process.env;
 import { DeployedTokenInfo } from "@/tokens/lib/token";
 import { normalizeTokenInfoUrls } from "./arweave-url";
-import { getChain, getAlgoliaChain } from "./chain";
+import { getTokenIndexName } from "./algolia-index";
+import { getChain } from "./chain";
 const chain = getChain();
-const algoliaChain = getAlgoliaChain();
 import { debug } from "./debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "algolia",
   chain,
@@ -23,7 +23,7 @@ export async function algoliaWriteToken(params: {
     throw new Error("ALGOLIA_PROJECT is undefined");
   try {
     const client = algoliasearch(ALGOLIA_PROJECT, ALGOLIA_KEY);
-    const indexName = `tokens-${algoliaChain}`;
+    const indexName = getTokenIndexName();
     if (DEBUG) console.log("algoliaWriteToken", params, indexName);
 
     const data = {
@@ -57,7 +57,7 @@ export async function algoliaGetToken(params: {
   try {
     const client = algoliasearch(ALGOLIA_PROJECT, ALGOLIA_KEY);
 
-    const indexName = `tokens-${algoliaChain}`;
+    const indexName = getTokenIndexName();
     if (DEBUG) console.log("algoliaGetToken", params, indexName);
     const result = await client.getObject({
       indexName,
