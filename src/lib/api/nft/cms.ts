@@ -340,7 +340,10 @@ export async function cmsReadNFT(props: {
     const nfts: CmsnftData[] = savedNfts.map((nft) => {
       return {
         ...nft,
-        traits: nft.traits ? JSON.parse(nft.traits as string) : undefined,
+        // stored as { traits: [...] }, the API returns the list itself
+        traits: nft.traits
+          ? JSON.parse(nft.traits as string).traits
+          : undefined,
         symbol: nft.symbol || undefined,
         nftData: nft.nftData ? JSON.parse(nft.nftData as string) : undefined,
         description: nft.description || undefined,
