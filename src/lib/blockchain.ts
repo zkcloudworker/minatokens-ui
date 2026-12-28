@@ -37,7 +37,6 @@ export async function initBlockchain(): Promise<MinaNetwork> {
     archive: network.archive,
     lightnetAccountManager: network.accountManager,
     networkId: instance === "mina:mainnet" ? "mainnet" : "testnet",
-    bypassTransactionLimits: instance === "zeko:testnet",
   });
   Mina.setActiveInstance(networkInstance);
 

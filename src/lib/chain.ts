@@ -1,61 +1,22 @@
-import {
-  Mainnet,
-  Devnet,
-  Zeko,
-  MesaTestnet,
-  MinaNetwork,
-} from "@silvana-one/api";
+import { Mainnet, Devnet, MinaNetwork } from "@silvana-one/api";
 
-export function getChain():
-  | "mina:mainnet"
-  | "mina:devnet"
-  | "mina:testnet"
-  | "zeko:testnet" {
+export type SupportedChain = "mina:mainnet" | "mina:devnet";
+
+export function getChain(): SupportedChain {
   const chain = process.env.NEXT_PUBLIC_CHAIN;
   if (chain === undefined) throw new Error("NEXT_PUBLIC_CHAIN is undefined");
-  if (
-    chain !== "mina:devnet" &&
-    chain !== "mina:mainnet" &&
-    chain !== "mina:testnet" &&
-    chain !== "zeko:testnet"
-  )
-    throw new Error(
-      "NEXT_PUBLIC_CHAIN must be mina:devnet, mina:testnet, mina:mainnet or zeko:testnet"
-    );
+  if (chain !== "mina:devnet" && chain !== "mina:mainnet")
+    throw new Error("NEXT_PUBLIC_CHAIN must be mina:devnet or mina:mainnet");
   return chain;
 }
 
-export function getPrismaChainName():
-  | "mina_mainnet"
-  | "mina_devnet"
-  | "mina_testnet"
-  | "zeko_devnet" {
-  const chain = getChain();
-  switch (chain) {
-    case "mina:mainnet":
-      return "mina_mainnet";
-    case "mina:devnet":
-      return "mina_devnet";
-    case "mina:testnet":
-      return "mina_testnet";
-    case "zeko:testnet":
-      return "zeko_devnet";
-    default:
-      throw new Error("Chain not supported");
-  }
-}
-
+/**
+ * Converts "mina:devnet" or "mina_devnet" to the name used in the database.
+ * Returns undefined for chains that are not supported.
+ */
 export function convertToPrismaChain(
   chain: string | undefined
-):
-  | "mina_mainnet"
-  | "mina_devnet"
-  | "mina_testnet"
-  | "zeko_devnet"
-  | "zeko_mainnet"
-  | undefined {
-  if (!chain) return undefined;
-
+): "mina_mainnet" | "mina_devnet" | undefined {
   switch (chain) {
     case "mina:mainnet":
     case "mina_mainnet":
@@ -63,45 +24,21 @@ export function convertToPrismaChain(
     case "mina:devnet":
     case "mina_devnet":
       return "mina_devnet";
-    case "mina:testnet":
-    case "mina_testnet":
-      return "mina_testnet";
-    case "zeko:testnet":
-    case "zeko_devnet":
-      return "zeko_devnet";
-    case "zeko:mainnet":
-    case "zeko_mainnet":
-      return "zeko_mainnet";
     default:
       return undefined;
   }
 }
 
-export function getAlgoliaChain(): string {
-  const chain = getChain();
-  return chain === "mina:mainnet"
-    ? "mainnet"
-    : chain === "mina:devnet"
-    ? "devnet"
-    : chain === "mina:testnet"
-    ? "testnet"
-    : "zeko";
+export function getPrismaChainName(): "mina_mainnet" | "mina_devnet" {
+  return getChain() === "mina:mainnet" ? "mina_mainnet" : "mina_devnet";
+}
+
+export function getAlgoliaChain(): "mainnet" | "devnet" {
+  return getChain() === "mina:mainnet" ? "mainnet" : "devnet";
 }
 
 export function getLaunchpadUrl(): string {
-  const chain = getChain();
-  switch (chain) {
-    case "mina:mainnet":
-      return "https://minatokens.com";
-    case "mina:devnet":
-      return "https://minatokens.com";
-    case "mina:testnet":
-      return "https://mesa.minatokens.com";
-    case "zeko:testnet":
-      return "https://zekotokens.com";
-    default:
-      throw new Error("Chain not supported");
-  }
+  return "https://minatokens.com";
 }
 
 export function getWallet(): string {
@@ -111,19 +48,7 @@ export function getWallet(): string {
 }
 
 export function getNetwork(): MinaNetwork {
-  const chain = getChain();
-  switch (chain) {
-    case "mina:mainnet":
-      return Mainnet;
-    case "mina:devnet":
-      return Devnet;
-    case "mina:testnet":
-      return MesaTestnet;
-    case "zeko:testnet":
-      return Zeko;
-    default:
-      throw new Error("Chain not supported");
-  }
+  return getChain() === "mina:mainnet" ? Mainnet : Devnet;
 }
 
 export function explorerAccountUrl(): string {
@@ -151,12 +76,5 @@ export function explorerTokenUrl(): string {
 }
 
 export function getSiteName(): string {
-  switch (getChain()) {
-    case "mina:mainnet":
-    case "mina:devnet":
-    case "mina:testnet":
-      return "MinaTokens";
-    case "zeko:testnet":
-      return "ZekoTokens";
-  }
+  return "MinaTokens";
 }

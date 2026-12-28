@@ -11,7 +11,6 @@ import { Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
   TokenTransaction,
-  FaucetResponse,
   TokenState,
   JobId,
   JobResult,
@@ -181,8 +180,6 @@ function apiHandlerInternal<T, V>(params: {
           return "error";
         case "transaction:status":
           return (json as TransactionStatus)?.status;
-        case "faucet":
-          return (json as FaucetResponse)?.hash;
         case "transaction:prove":
           return (json as JobId)?.jobId;
         case "token:launch":

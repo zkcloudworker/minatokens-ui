@@ -16,7 +16,7 @@ import { checkAddress } from "../utils/address";
 import { NftV2RequestAnswer, NftRequestParams } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { algoliasearch } from "algoliasearch";
-import { getChain } from "@/lib/chain";
+import { getChain, type SupportedChain } from "@/lib/chain";
 
 import { log as logtail } from "@logtail/next";
 const chain = getChain();
@@ -38,9 +38,6 @@ export async function getNFTState(props: {
   const { params, name, apiKeyAddress } = props;
   console.log("getNFTState", params);
   const { collectionAddress, nftAddress } = params;
-  if (chain === "zeko:testnet") {
-    return { status: 400, json: { error: "Zeko is not supported" } };
-  }
   if (
     collectionAddress !==
     "B62qs2NthDuxAT94tTFg6MtuaP1gaBxTZyNv9D3uQiQciy1VsaimNFT"
@@ -301,7 +298,7 @@ export async function loadFromIPFS(
 export async function algoliaGetNFT(params: {
   contractAddress: string;
   name: string;
-  chain: "mina:devnet" | "mina:testnet" | "mina:mainnet" | "zeko:testnet";
+  chain: SupportedChain;
 }): Promise<object | undefined> {
   const { contractAddress, name, chain } = params;
   if (NFT_ALGOLIA_KEY === undefined)
@@ -310,14 +307,7 @@ export async function algoliaGetNFT(params: {
     throw new Error("NFT_ALGOLIA_PROJECT is undefined");
   try {
     const client = algoliasearch(NFT_ALGOLIA_PROJECT, NFT_ALGOLIA_KEY);
-    const algoliaChain =
-      chain === "mina:mainnet"
-        ? "mainnet"
-        : chain === "mina:devnet"
-        ? "devnet"
-        : chain === "mina:testnet"
-        ? "testnet"
-        : "zeko";
+    const algoliaChain = chain === "mina:mainnet" ? "mainnet" : "devnet";
     const result = await client.getObject({
       indexName: algoliaChain,
       objectID: algoliaChain + "." + contractAddress + "." + name,

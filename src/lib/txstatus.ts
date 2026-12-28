@@ -1,5 +1,6 @@
 "use server";
 import { getChain } from "./chain";
+import { blockberryUrl } from "./blockberry";
 import { log as logtail } from "@logtail/next";
 const chain = getChain();
 const log = logtail.with({
@@ -85,8 +86,6 @@ export async function getTxStatus(params: {
   hash: string;
 }): Promise<TxStatus | undefined> {
   const { hash } = params;
-  // Mesa testnet and Zeko have no Blockberry indexer.
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return undefined;
   if (!BLOCKBERRY_API) {
     console.error("BLOCKBERRY_API is undefined");
     return undefined;
@@ -100,12 +99,13 @@ export async function getTxStatus(params: {
   };
   try {
     const response = await fetch(
-      `https://api.blockberry.one/${chain}/v1/zkapps/txs/${hash}`,
+      blockberryUrl(`zkapps/txs/${hash}`),
       options
     );
     if (response.ok) {
       const result = await response.json();
-      return result as TxStatus;
+      // Blockberry answers 200 with empty fields for an unknown transaction
+      return result?.txStatus ? (result as TxStatus) : undefined;
     } else {
       console.error("getTxStatus error while getting tx status - not ok", {
         hash,

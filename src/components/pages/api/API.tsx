@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useContext, useRef, FC } from "react";
 import { AddressContext } from "@/context/address";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { Mainnet, Devnet, Zeko } from "@silvana-one/api";
+import { Mainnet, Devnet } from "@silvana-one/api";
 import { Chain, APIKeyCalls } from "@prisma/client";
 import { getApiCalls } from "@/lib/api-calls";
 import Image from "next/image";
@@ -15,8 +15,6 @@ const chains: { name: string; value: Chain | undefined }[] = [
   { name: "All Chains", value: undefined },
   { name: "Mina mainnet", value: "mina_mainnet" },
   { name: "Mina devnet", value: "mina_devnet" },
-  { name: "Zeko mainnet", value: "zeko_mainnet" },
-  { name: "Zeko devnet", value: "zeko_devnet" },
 ];
 
 function getChainName(chain: Chain): string | undefined {
@@ -30,7 +28,6 @@ const categories = [
   "prove",
   "result",
   "tx-status",
-  "faucet",
 ];
 const timeOptions = [
   { value: "1-hour", label: "Last 1 Hour", seconds: 3600 },
@@ -78,33 +75,12 @@ function timeString(time: Date): string {
   });
 }
 
-/*
-    function getResult(json: any): string | undefined {
-      switch (name) {
-        case "tx-result":
-          return (json as TransactionResult)?.hash;
-        case "tx-status":
-          return (json as TransactionStatus)?.status;
-        case "faucet":
-          return (json as FaucetResponse)?.hash;
-        case "prove":
-          return (json as JobId)?.jobId;
-        default:
-          return undefined;
-      }
-    }
-*/
-
 function explorerUrl(chain: Chain, hash: string): string {
   switch (chain) {
     case "mina_mainnet":
       return Mainnet.explorerTransactionUrl + hash;
     case "mina_devnet":
       return Devnet.explorerTransactionUrl + hash;
-    case "zeko_mainnet":
-      return Zeko.explorerTransactionUrl + hash; // TODO: fix after Zeko mainnet is launched
-    case "zeko_devnet":
-      return Zeko.explorerTransactionUrl + hash;
     default:
       return "";
   }
@@ -160,19 +136,6 @@ function showResult(params: {
         </a>
       </span>
     );
-  if (endpoint === "faucet" && result)
-    return (
-      <span>
-        <a
-          href={explorerUrl(chain, result)}
-          className="text-accent hover:underline"
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          {result}
-        </a>
-      </span>
-    );
   if (endpoint === "proof" && result)
     if (JobStatus.find((s) => s.name === result))
       return (
@@ -212,7 +175,6 @@ const maxResponseTimeMs = [
   { endpoint: "prove", max: 2000 },
   { endpoint: "result", max: 1000 },
   { endpoint: "tx-status", max: 3000 },
-  { endpoint: "faucet", max: 1000 },
   { endpoint: "default", max: 1000 },
 ];
 

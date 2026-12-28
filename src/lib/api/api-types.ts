@@ -19,7 +19,6 @@ export type ApiName =
   | "ipfs:image"
   | "arweave:json"
   | "arweave:image"
-  | "faucet"
   | "key"
   | "cms:store"
   | "cms:read"

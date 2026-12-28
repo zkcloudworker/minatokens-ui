@@ -10,7 +10,6 @@ const chain = getChain();
 export async function getTxStatusFast(params: {
   hash: string;
 }): Promise<{ success: boolean; result?: boolean; error?: string }> {
-  if (chain === "zeko:testnet") return { success: true, result: true };
   const { hash } = params;
   await initBlockchain({ chain });
 
