@@ -34,19 +34,11 @@ import { AddressContext } from "@/context/address";
 import { useTransactionStore } from "@/context/tx-provider";
 import { tokenAction } from "@/components/pages/item/lib/action";
 import { debug } from "@/lib/debug";
-import { fromUnits, MINA_DECIMALS, toUnits } from "@/lib/units";
+import { formatAmount, fromUnits, MINA_DECIMALS, toUnits } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
 const DEBUG = debug();
 
 const chain = getChain();
-function formatBalance(num: number | undefined): string {
-  if (num === undefined) return "-";
-  const fixed = num.toLocaleString(undefined, {
-    maximumSignificantDigits: 4,
-  });
-  return fixed;
-}
-
 export function BuySellDialog({
   operation,
   onClose,
@@ -195,7 +187,7 @@ export function BuySellDialog({
         <div className="py-4">
           <p>
             <strong className="inline-block w-40 mb-2">Price:</strong>{" "}
-            {formatBalance(order?.price)} MINA/{symbol}
+            {formatAmount(order?.price)} MINA/{symbol}
           </p>
           <p>
             <strong className="inline-block mb-2">Amount in {symbol}:</strong>{" "}
@@ -219,7 +211,7 @@ export function BuySellDialog({
           </p>
           <p>
             <strong className="inline-block w-32 mb-4">Total Payment:</strong>{" "}
-            {formatBalance(total)} MINA
+            {formatAmount(total)} MINA
           </p>
           {tokenBalance !== undefined && (
             <p>
@@ -228,7 +220,7 @@ export function BuySellDialog({
               </span>{" "}
               <span className="text-sm inline-block">
                 {" "}
-                {formatBalance(tokenBalance)} {symbol}
+                {formatAmount(tokenBalance)} {symbol}
               </span>{" "}
             </p>
           )}
@@ -239,7 +231,7 @@ export function BuySellDialog({
               </span>{" "}
               <span className="text-sm inline-block">
                 {" "}
-                {formatBalance(minaBalance)} MINA
+                {formatAmount(minaBalance)} MINA
               </span>{" "}
             </p>
           )}

@@ -18,23 +18,21 @@ import { AddressContext } from "@/context/address";
 import { writeLike, getLike, likesCount } from "@/actions/user";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { socials_item } from "@/data/socials";
+import { socialLink } from "@/lib/social-link";
 import type {
   BlockberryTokenHolder,
   BlockberryTokenTransaction,
 } from "@/lib/blockberry-tokens";
 import { explorerTokenUrl, explorerAccountUrl } from "@/lib/chain";
-import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
+import {
+  formatAmount,
+  fromChainPrice,
+  fromUnits,
+  MINA_DECIMALS,
+} from "@/lib/units";
 import { Order } from "@/components/orderbook/OrderBook";
 import { BuySellDialog } from "@/components/orderbook/BuySell";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
-
-function formatBalance(num: number | undefined): string {
-  if (num === undefined) return "-";
-  const fixed = num.toLocaleString(undefined, {
-    maximumSignificantDigits: 4,
-  });
-  return fixed;
-}
 
 export function Socials({ icon, svgPath }: { icon: string; svgPath: string }) {
   return (
@@ -273,9 +271,11 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
     );
   }
 
-  const socials = item
-    ? socials_item.filter((social) => isNotEmpty((item as any)[social.icon]))
-    : [];
+  const socials = socials_item.flatMap((social) => {
+    const value = (item as any)?.[social.icon];
+    const link = isNotEmpty(value) ? socialLink(social, value) : undefined;
+    return link ? [{ ...social, ...link }] : [];
+  });
 
   const addLike = async () => {
     if (!like) {
@@ -535,8 +535,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                   <div className="mr-8 mb-4 flex" key={social.icon}>
                     <figure className="mr-4 shrink-0">
                       <Link
-                        href={`${social.href}${(item as any)?.[social.icon] ?? ""
-                          }`}
+                        href={social.href}
                         className="relative block"
                         rel="noopener noreferrer"
                         target="_blank"
@@ -570,15 +569,13 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                         </strong>
                       </span>
                       <Link
-                        href={`${social.href}${(item as any)?.[social.icon] ?? ""
-                          }`}
+                        href={social.href}
                         className="block text-accent"
                         target="_blank"
                         rel="noopener noreferrer"
                       >
                         <span className="text-sm font-bold">
-                          {social.symbol}
-                          {(item as any)?.[social.icon] ?? ""}
+                          {social.text}
                         </span>
                       </Link>
                     </div>
@@ -602,7 +599,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                     </button>
                     <div className="block overflow-hidden text-ellipsis whitespace-nowrap text-center">
                         <span className="text-bold text-sm text-jacarta-400 dark:text-jacarta-100">
-                          1 {item?.symbol ?? "TOKEN"} = {formatBalance(offer?.price) } MINA
+                          1 {item?.symbol ?? "TOKEN"} = {formatAmount(offer?.price) } MINA
                         </span>
                       </div>
                       </div>
@@ -621,7 +618,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                     
                     <div className="block overflow-hidden text-ellipsis whitespace-nowrap text-center">
                         <span className="text-bold text-sm text-jacarta-400 dark:text-jacarta-100">
-                          1 {item?.symbol ?? "TOKEN"} = {formatBalance(bid?.price) } MINA
+                          1 {item?.symbol ?? "TOKEN"} = {formatAmount(bid?.price) } MINA
                         </span>
                       </div>
                       </div>
@@ -645,7 +642,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
 
                             <div className="flex items-center justify-center text-center whitespace-nowrap">
                               <span className="text-lg font-medium leading-tight tracking-tight text-green">
-                                {formatBalance(offer?.price) + (offer?.price ? " MINA" : "")}
+                                {formatAmount(offer?.price) + (offer?.price ? " MINA" : "")}
                               </span>
                             </div>
                             <div className="mt-6">
@@ -689,7 +686,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                           <div>
                             <div className="flex items-center justify-center text-center whitespace-nowrap">
                               <span className="text-lg font-medium leading-tight tracking-tight text-red">
-                                {formatBalance(bid?.price) + (bid?.price ? " MINA" : "")}
+                                {formatAmount(bid?.price) + (bid?.price ? " MINA" : "")}
                               </span>
                             </div>
                             <div className="mt-6">

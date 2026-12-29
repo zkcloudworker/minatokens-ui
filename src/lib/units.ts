@@ -37,6 +37,20 @@ export function fromUnits(
 }
 
 /**
+ * An amount or a price as people read it. It is not rounded to fewer digits than the chain has,
+ * because people confirm a payment by this number. A value below 9 decimals keeps its first digits.
+ */
+export function formatAmount(value: number | undefined): string {
+  if (value === undefined) return "-";
+  return value.toLocaleString(
+    "en-US",
+    value === 0 || Math.abs(value) >= 1e-9
+      ? { maximumFractionDigits: MINA_DECIMALS }
+      : { maximumSignificantDigits: 4 }
+  );
+}
+
+/**
  * The contracts keep the price in nanomina for 10 ** 9 of the smallest units of the token,
  * also if the token does not have 9 decimals.
  * @param price the price of one whole token in MINA

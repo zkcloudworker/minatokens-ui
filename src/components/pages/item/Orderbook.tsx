@@ -178,6 +178,13 @@ export function OrderbookTab({
     });
   };
 
+  if (tab === "withdraw" && !address)
+    return (
+      <p className="text-center dark:text-jacarta-300">
+        Connect your wallet to see your offers and bids.
+      </p>
+    );
+
   return (
     <div>
       {isLoaded ? (
