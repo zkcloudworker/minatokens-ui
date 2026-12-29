@@ -55,7 +55,13 @@ The projects `minatokens-ui-devnet` and `minatokens-ui-mainnet` are managed as c
 
 If you rename a project, change its name after `--project` in the workflow too.
 
-### 4. Protect the branches
+### 4. Email and Slack
+The site sends an email with a new API key, and one to each new subscriber of the news. Slack gets a message about both, also when an email could not be sent. The sending domain `mail.minatokens.com` at Mailgun, its DNS records and its key are part of the same Pulumi configuration. Both sites use them together.
+
+- **To change an email,** edit [templates.ts](../src/lib/mail/templates.ts). `npm run mail:preview` writes all emails with sample data into a folder, as pages for the browser. It sends nothing.
+- **The news** use at most half of the emails that Mailgun allows in a day, so that API keys still arrive.
+
+### 5. Protect the branches
 Open **Settings → Rules → Rulesets** and add a ruleset for `devnet` and `mainnet` with **Restrict deletions** and **Block force pushes**. Don't require a status check: GitHub would refuse the push of a merge commit, because it has no check yet. The deployment waits for the checks anyway.
 
 ## Problems
@@ -66,4 +72,5 @@ Open **Settings → Rules → Rulesets** and add a ruleset for `devnet` and `mai
 | `Command "vercel deploy" requires confirmation` | The project after `--project` does not exist, or the sign-in rule does not include it. |
 | `Vercel couldn't match the commit author` | See step 2. |
 | `These settings would be visible to everybody` | A setting with a secret has a name that starts with `NEXT_PUBLIC_`. Rename or delete it. |
+| `The email with the key could not be sent, try again later` | Slack and the logs show the answer of Mailgun. After the problem is solved, the same request sends the key. |
 | There are no logs in Better Stack | Both `LOGTAIL_SOURCE_TOKEN` and `LOGTAIL_URL` are needed. |
