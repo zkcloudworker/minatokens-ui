@@ -104,10 +104,7 @@ export async function generateApiKey(props: {
     });
     if (addressBlacklist)
       return refuse("the address is blacklisted", "Address is blacklisted");
-    const emailBlacklist = await prisma.emailBlacklist.findUnique({
-      where: { email },
-    });
-    if (emailBlacklist)
+    if (await isEmailBlacklisted(email))
       return refuse("the email is blacklisted", "Email is blacklisted");
     if (discord) {
       const discordBlacklist = await prisma.discordBlacklist.findUnique({
@@ -123,7 +120,7 @@ export async function generateApiKey(props: {
     const key = await prisma.aPIKey.findUnique({
       where: { address },
     });
-    if (key && key.email !== email) {
+    if (key && normalEmail(key.email) !== email) {
       const mail = await sendMail(
         email,
         keyExistsMail({ site: mailSite(), address })
@@ -183,7 +180,7 @@ export async function generateApiKey(props: {
       mail.sent
         ? `API key generated for ${name}`
         : `API key NOT delivered to ${name}`,
-      { ...requestFacts(params), "E-mail": mailStatus(mail) }
+      { ...requestFacts(params), Delivery: mailStatus(mail) }
     );
     // The same request works again later, because the address and the email fit
     if (!mail.sent)
@@ -212,8 +209,9 @@ export interface SubscriptionResponse {
 }
 
 export async function generateSubscription(
-  email: string
+  address: string
 ): Promise<ApiResponse<SubscriptionResponse>> {
+  const email = normalEmail(address);
   try {
     if (!email) {
       return {
@@ -229,10 +227,7 @@ export async function generateSubscription(
       };
     }
 
-    const emailBlacklist = await prisma.emailBlacklist.findUnique({
-      where: { email },
-    });
-    if (emailBlacklist) {
+    if (await isEmailBlacklisted(email)) {
       await notifySlack("Subscription refused", {
         Email: email,
         Reason: "the email is blacklisted",
@@ -243,11 +238,12 @@ export async function generateSubscription(
       };
     }
 
-    const existing = await prisma.emailSubscriptions.findUnique({
-      where: { email },
+    const similar = await prisma.emailSubscriptions.findMany({
+      where: anyCase(email),
     });
+    const existing = similar.find((row) => normalEmail(row.email) === email);
     await prisma.emailSubscriptions.upsert({
-      where: { email },
+      where: { email: existing?.email ?? email },
       update: { subscribed: true },
       create: { email },
     });
@@ -269,7 +265,7 @@ export async function generateSubscription(
           );
     await notifySlack(
       `Subscription to MinaTokens news${existing ? " (repeated)" : ""}`,
-      { Email: email, "E-mail": mail }
+      { Email: email, Delivery: mail }
     );
 
     return {
@@ -283,6 +279,26 @@ export async function generateSubscription(
       json: { error: "Internal server error" },
     };
   }
+}
+
+/** Alex@Example.com and alex@example.com are the same mailbox. */
+function normalEmail(email: string): string {
+  return typeof email === "string" ? email.toLowerCase() : email;
+}
+
+/**
+ * Finds older entries with capital letters too. The database reads "_" and "%"
+ * in the address as placeholders, so the result must be compared again.
+ */
+const anyCase = (email: string) => ({
+  email: { equals: email, mode: "insensitive" as const },
+});
+
+async function isEmailBlacklisted(email: string): Promise<boolean> {
+  const similar = await prisma.emailBlacklist.findMany({
+    where: anyCase(email),
+  });
+  return similar.some((row) => normalEmail(row.email) === email);
 }
 
 function validateEmail(email: unknown): email is string {
@@ -327,7 +343,7 @@ async function generateJWT(params: {
 function parseFormData(formData: Record<string, any>): KeyParams {
   const params: KeyParams = {
     address: formData["Your MINA address (B62...)"] as string,
-    email: formData["email"] as string,
+    email: normalEmail(formData["email"]),
     name: formData["Your name"] as string,
     discord: formData["Your discord handle"] as string | undefined,
     features: formData[
