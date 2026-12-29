@@ -6,6 +6,7 @@ import {
   tokenTransaction,
 } from "@/actions/transaction";
 import type { DeployedTokenTransactionParams } from "@/lib/api/token/transaction";
+import { setSender } from "@/lib/api/utils/token-params";
 import { UpdateTimelineItemFunction, messages } from "./messages";
 import { debug } from "@/lib/debug";
 import { TokenAction } from "@/tokens/lib/token";
@@ -71,8 +72,7 @@ export async function apiTokenTransaction(params: {
         error: "No Auro Wallet found",
       };
     }
-    data.sender = sender;
-    data.nonce = nonce;
+    setSender(data, { sender, nonce });
     if (DEBUG) console.log("building transaction", data);
 
     const tx =

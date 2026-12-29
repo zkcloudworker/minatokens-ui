@@ -5,6 +5,7 @@ import {
   defaultMemo,
   removeCalculatedLimits,
   requiredMina,
+  setSender,
 } from "../src/lib/api/utils/token-params";
 
 describe("the amounts of a transaction", () => {
@@ -73,4 +74,25 @@ it("counts the fees also when the receiver has a new account", () => {
   const fees = { provingFee: 100_000_000, fee: 200_000_000 };
   assert.equal(requiredMina({ ...fees, newAccounts: 0 }), 0.3);
   assert.equal(requiredMina({ ...fees, newAccounts: 1 }), 1.3);
+});
+
+describe("the sender of a transaction of the site", () => {
+  const sent = (txType: string) => {
+    const params = { txType, sender: "admin", amount: 1 };
+    setSender(params, { sender: "user", nonce: 7 });
+    return params;
+  };
+  it("burns the tokens of the user who signs", () => {
+    assert.deepEqual(sent("token:burn"), {
+      txType: "token:burn",
+      sender: "user",
+      nonce: 7,
+      from: "user",
+      amount: 1,
+    });
+  });
+  it("adds no other address to the other transactions", () => {
+    for (const txType of ["token:transfer", "token:redeem", "token:mint"])
+      assert.deepEqual(sent(txType), { txType, sender: "user", nonce: 7, amount: 1 });
+  });
 });
