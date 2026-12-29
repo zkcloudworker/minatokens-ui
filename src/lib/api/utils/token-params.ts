@@ -73,6 +73,17 @@ export function removeCalculatedLimits(params: object): void {
     delete (params as Record<string, unknown>)[name];
 }
 
+/** Sets who sends a transaction of the site. A burn also names the owner of the tokens, here always the sender. */
+export function setSender(
+  params: { txType?: string; sender: string; nonce?: number },
+  { sender, nonce }: { sender: string; nonce: number }
+): void {
+  params.sender = sender;
+  params.nonce = nonce;
+  if (params.txType === "token:burn")
+    (params as { from?: string }).from = sender;
+}
+
 /** The memo of a transaction: at most 30 characters, without the amount if it does not fit. */
 export function defaultMemo(
   action: string,

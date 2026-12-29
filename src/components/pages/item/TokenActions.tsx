@@ -1,5 +1,5 @@
 "use client";
-import { fromUnits, MINA_DECIMALS } from "@/lib/units";
+import { formatAmount, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import type { TokenState } from "@/tokens/lib/token";
 import Link from "next/link";
 import { useContext, useEffect, useState, useCallback } from "react";
@@ -15,14 +15,6 @@ import { debug } from "@/lib/debug";
 import { useTokenDetails } from "@/context/details";
 const DEBUG = debug();
 const chainId = getChain();
-
-function formatBalance(num: number | undefined): string {
-  if (num === undefined) return "0";
-  const fixed = num.toLocaleString("en-US", {
-    maximumSignificantDigits: 4,
-  });
-  return fixed.endsWith(".00") ? fixed.slice(0, fixed.length - 3) : fixed;
-}
 
 export const actions_types = {
   actions: [
@@ -221,25 +213,21 @@ export function TokenActionsTab({
               <>
                 {(tokenBalance !== undefined || minaBalance !== undefined) && (
                   <div className="ml-6 text-sm mt-2 dark:text-jacarta-200 md:text-left">
-                    Your balance: {formatBalance(tokenBalance)} {symbol} and{" "}
-                    {formatBalance(minaBalance)} MINA
+                    Your balance: {formatAmount(tokenBalance ?? 0)} {symbol} and{" "}
+                    {formatAmount(minaBalance ?? 0)} MINA
                   </div>
                 )}
                 {tokenState?.mintPrice && (
                   <div className="ml-6 text-sm mt-2 dark:text-jacarta-200 md:text-left">
                     Bonding Curve Mint Price:{" "}
-                    {Number(tokenState.mintPrice).toLocaleString(undefined, {
-                      maximumSignificantDigits: 4,
-                    })}{" "}
-                    MINA
+                    {formatAmount(Number(tokenState.mintPrice))}{" "}
+                    MINA, 20% above the curve. The extra stays in the reserve.
                   </div>
                 )}
                 {tokenState?.redeemPrice && (
                   <div className="ml-6 text-sm mt-2 dark:text-jacarta-200 md:text-left">
-                    Bonding Curve Redeem Price:{" "}
-                    {Number(tokenState.redeemPrice).toLocaleString(undefined, {
-                      maximumSignificantDigits: 4,
-                    })}{" "}
+                    Bonding Curve Redeem Price: at least{" "}
+                    {formatAmount(Number(tokenState.redeemPrice))}{" "}
                     MINA
                   </div>
                 )}

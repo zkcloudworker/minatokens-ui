@@ -42,6 +42,7 @@ export async function getTransactionStatus(props: {
         "x-api-key": BLOCKBERRY_API,
       },
     };
+    let pending: TransactionStatus | undefined;
     try {
       const response = await fetch(
         blockberryUrl(`zkapps/txs/${hash}`),
@@ -58,10 +59,15 @@ export async function getTransactionStatus(props: {
           status === "applied" ||
           status === "failed"
         ) {
-          if (status === "applied") await confirmActivity({ txHash: hash });
-          return { status: 200, json: { hash, status, details: result } };
-        }
-        if (status)
+          const json: TransactionStatus = { hash, status, details: result };
+          // Blockberry can be minutes behind the node, so the node is asked below
+          // before "pending" is answered.
+          if (status === "pending") pending = json;
+          else {
+            if (status === "applied") await confirmActivity({ txHash: hash });
+            return { status: 200, json };
+          }
+        } else if (status)
           console.error("getTransactionStatus: invalid status", {
             hash,
             status,
@@ -100,13 +106,7 @@ export async function getTransactionStatus(props: {
       }
     } catch (error: any) {}
 
-    return {
-      status: 200,
-      json: {
-        hash,
-        status: "unknown",
-      },
-    };
+    return { status: 200, json: pending ?? { hash, status: "unknown" } };
   } catch (error: any) {
     console.error("getTransactionStatus catch", error);
     return {

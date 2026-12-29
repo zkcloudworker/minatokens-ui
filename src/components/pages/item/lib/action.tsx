@@ -488,6 +488,12 @@ export async function tokenAction(params: {
           "": "process",
         }[item.txType ?? ""] || "process";
 
+      // The last letter is doubled in these words
+      const progressName =
+        { transfer: "transferring", airdrop: "airdropping", bid: "bidding" }[
+          action
+        ] ?? `${action}ing`;
+
       const successAction =
         {
           "token:mint": "minted",
@@ -511,8 +517,8 @@ export async function tokenAction(params: {
         groupId,
         status: "waiting",
         title: `${
-          action[0].toUpperCase() + action.slice(1)
-        }ing ${symbol} tokens`,
+          progressName[0].toUpperCase() + progressName.slice(1)
+        } ${symbol} tokens`,
         successTitle: `${symbol} tokens ${successAction}`,
         errorTitle: `Failed to ${action} ${symbol} tokens`,
         lines: [messages.txMint, ...timeLineItems],
@@ -698,7 +704,7 @@ export async function tokenAction(params: {
     addLog({
       groupId: "error",
       status: "error",
-      title: `Error ${tab}ing token`,
+      title: `Failed to process ${symbol} transactions`,
       lines: [
         {
           lineId: "catch",

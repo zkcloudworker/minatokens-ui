@@ -10,7 +10,7 @@ import {
   getTokenState,
   getTransactionsByToken,
 } from "@/actions/info";
-import { canOptimizeImage } from "@/lib/arweave-url";
+import { TokenImage } from "@/components/common/TokenImage";
 import { DeployedTokenInfo, TokenState } from "@/tokens/lib/token";
 import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
@@ -18,23 +18,21 @@ import { AddressContext } from "@/context/address";
 import { writeLike, getLike, likesCount } from "@/actions/user";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { socials_item } from "@/data/socials";
+import { socialLink } from "@/lib/social-link";
 import type {
   BlockberryTokenHolder,
   BlockberryTokenTransaction,
 } from "@/lib/blockberry-tokens";
 import { explorerTokenUrl, explorerAccountUrl } from "@/lib/chain";
-import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
+import {
+  formatAmount,
+  fromChainPrice,
+  fromUnits,
+  MINA_DECIMALS,
+} from "@/lib/units";
 import { Order } from "@/components/orderbook/OrderBook";
 import { BuySellDialog } from "@/components/orderbook/BuySell";
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
-
-function formatBalance(num: number | undefined): string {
-  if (num === undefined) return "-";
-  const fixed = num.toLocaleString(undefined, {
-    maximumSignificantDigits: 4,
-  });
-  return fixed;
-}
 
 export function Socials({ icon, svgPath }: { icon: string; svgPath: string }) {
   return (
@@ -273,9 +271,11 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
     );
   }
 
-  const socials = item
-    ? socials_item.filter((social) => isNotEmpty((item as any)[social.icon]))
-    : [];
+  const socials = socials_item.flatMap((social) => {
+    const value = (item as any)?.[social.icon];
+    const link = isNotEmpty(value) ? socialLink(social, value) : undefined;
+    return link ? [{ ...social, ...link }] : [];
+  });
 
   const addLike = async () => {
     if (!like) {
@@ -315,13 +315,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
             {/* Image */}
             {item?.image && (
               <figure className="mb-8 md:w-2/5 md:flex-shrink-0 md:flex-grow-0 md:basis-auto lg:w-1/2">
-                <Image
+                <TokenImage
                   width={540}
                   height={670}
-                  src={item?.image ?? "/launchpad.png"}
-                  unoptimized={
-                    !canOptimizeImage(item?.image ?? "/launchpad.png")
-                  }
+                  src={item.image}
                   alt="token image"
                   className="cursor-pointer rounded-2.5xl w-[100%]"
                   data-bs-toggle="modal"
@@ -338,13 +335,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                   aria-hidden="true"
                 >
                   <div className="modal-dialog !my-0 flex h-full items-center justify-center p-4">
-                    <Image
+                    <TokenImage
                       width={787}
                       height={984}
-                      src={item?.image ?? "/launchpad.png"}
-                      unoptimized={
-                        !canOptimizeImage(item?.image ?? "/launchpad.png")
-                      }
+                      src={item.image}
                       alt="token image"
                       className="w-full rounded-[0.625rem]"
                       loading="lazy"
@@ -535,29 +529,13 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                   <div className="mr-8 mb-4 flex" key={social.icon}>
                     <figure className="mr-4 shrink-0">
                       <Link
-                        href={`${social.href}${(item as any)?.[social.icon] ?? ""
-                          }`}
-                        className="relative block"
+                        href={social.href}
+                        aria-label={social.icon}
+                        className="block"
                         rel="noopener noreferrer"
                         target="_blank"
                       >
                         <Socials icon={social.icon} svgPath={social.svgPath} />
-
-                        <div
-                          className="absolute -right-3 top-[60%] flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-green dark:border-jacarta-600"
-                          data-tippy-content={social.icon}
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            width="24"
-                            height="24"
-                            className="fill-white"
-                          >
-                            <path fill="none" d="M0 0h24v24H0z"></path>
-                            <path d="M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z"></path>
-                          </svg>
-                        </div>
                       </Link>
                     </figure>
                     <div className="flex flex-col justify-center">
@@ -570,15 +548,13 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                         </strong>
                       </span>
                       <Link
-                        href={`${social.href}${(item as any)?.[social.icon] ?? ""
-                          }`}
+                        href={social.href}
                         className="block text-accent"
                         target="_blank"
                         rel="noopener noreferrer"
                       >
                         <span className="text-sm font-bold">
-                          {social.symbol}
-                          {(item as any)?.[social.icon] ?? ""}
+                          {social.text}
                         </span>
                       </Link>
                     </div>
@@ -602,7 +578,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                     </button>
                     <div className="block overflow-hidden text-ellipsis whitespace-nowrap text-center">
                         <span className="text-bold text-sm text-jacarta-400 dark:text-jacarta-100">
-                          1 {item?.symbol ?? "TOKEN"} = {formatBalance(offer?.price) } MINA
+                          1 {item?.symbol ?? "TOKEN"} = {formatAmount(offer?.price) } MINA
                         </span>
                       </div>
                       </div>
@@ -621,7 +597,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                     
                     <div className="block overflow-hidden text-ellipsis whitespace-nowrap text-center">
                         <span className="text-bold text-sm text-jacarta-400 dark:text-jacarta-100">
-                          1 {item?.symbol ?? "TOKEN"} = {formatBalance(bid?.price) } MINA
+                          1 {item?.symbol ?? "TOKEN"} = {formatAmount(bid?.price) } MINA
                         </span>
                       </div>
                       </div>
@@ -645,7 +621,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
 
                             <div className="flex items-center justify-center text-center whitespace-nowrap">
                               <span className="text-lg font-medium leading-tight tracking-tight text-green">
-                                {formatBalance(offer?.price) + (offer?.price ? " MINA" : "")}
+                                {formatAmount(offer?.price) + (offer?.price ? " MINA" : "")}
                               </span>
                             </div>
                             <div className="mt-6">
@@ -689,7 +665,7 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                           <div>
                             <div className="flex items-center justify-center text-center whitespace-nowrap">
                               <span className="text-lg font-medium leading-tight tracking-tight text-red">
-                                {formatBalance(bid?.price) + (bid?.price ? " MINA" : "")}
+                                {formatAmount(bid?.price) + (bid?.price ? " MINA" : "")}
                               </span>
                             </div>
                             <div className="mt-6">

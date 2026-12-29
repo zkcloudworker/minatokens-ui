@@ -13,7 +13,7 @@ import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
 import { AddressContext } from "@/context/address";
 import { batchLikesCounts, writeLike, getUsersLikes } from "@/actions/user";
-import { canOptimizeImage } from "@/lib/arweave-url";
+import { TokenImage } from "@/components/common/TokenImage";
 
 // import tippy from "tippy.js";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
@@ -588,13 +588,10 @@ export default function TokenList({
                           loading="lazy"
                           crossOrigin="anonymous"
                         /> */}
-                          <Image
+                          <TokenImage
                             width={230}
                             height={230}
-                            src={elm.image ?? "/launchpad.png"}
-                            unoptimized={
-                              !canOptimizeImage(elm.image ?? "/launchpad.png")
-                            }
+                            src={elm.image}
                             alt="token 5"
                             className="w-full rounded-[0.625rem]"
                             loading="lazy"

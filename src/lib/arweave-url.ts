@@ -24,6 +24,22 @@ export function arweaveUrl(hash: string): string {
 }
 
 /**
+ * The second address of a file on Arweave, undefined for all other addresses.
+ * For about half an hour after an upload the normal address answers with an empty
+ * file and status 200. This one has the whole file from the beginning.
+ */
+export function arweaveRawUrl(url: string): string | undefined {
+  const hash = url.match(ARWEAVE_TXID)?.[1].slice(-43);
+  return hash && `https://arweave.net/raw/${hash}`;
+}
+
+/** The addresses to try for the picture of a token, the best one first. */
+export function tokenImageSources(image?: string): string[] {
+  const raw = image ? arweaveRawUrl(image) : undefined;
+  return [image, raw, "/launchpad.png"].filter((url) => !!url) as string[];
+}
+
+/**
  * Whether Next.js may resize the image. Only files of this site and Arweave files:
  * images of other hosts are loaded by the browser directly, so that the site
  * does not download any address that somebody writes into token metadata.

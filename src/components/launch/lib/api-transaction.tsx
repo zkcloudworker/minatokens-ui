@@ -6,6 +6,7 @@ import {
   tokenTransaction,
 } from "@/actions/transaction";
 import type { DeployedTokenTransactionParams } from "@/lib/api/token/transaction";
+import { setSender } from "@/lib/api/utils/token-params";
 import { UpdateTimelineItemFunction, messages } from "./messages";
 import { debug } from "@/lib/debug";
 import { TokenAction } from "@/tokens/lib/token";
@@ -71,8 +72,7 @@ export async function apiTokenTransaction(params: {
         error: "No Auro Wallet found",
       };
     }
-    data.sender = sender;
-    data.nonce = nonce;
+    setSender(data, { sender, nonce });
     if (DEBUG) console.log("building transaction", data);
 
     const tx =
@@ -102,9 +102,7 @@ export async function apiTokenTransaction(params: {
       groupId,
       update: {
         lineId: "txMint",
-        content: `${
-          action[0].toUpperCase() + action.slice(1)
-        } transaction is built`,
+        content: "The transaction is built",
         status: "success",
       },
     });
@@ -133,7 +131,7 @@ export async function apiTokenTransaction(params: {
           groupId,
           update: {
             lineId: "noUserSignature",
-            content: `No user signature received, ${action} transaction cancelled`,
+            content: "No user signature received, the transaction is cancelled",
             status: "error",
           },
         });
@@ -228,23 +226,23 @@ export async function apiTokenTransaction(params: {
       to,
     };
   } catch (error: any) {
-    console.error("Error in mintToken", error);
+    console.error("Error in apiTokenTransaction", error);
     updateTimelineItem({
       groupId,
       update: {
         lineId: "error-api-catch",
         content: error?.message
           ? String(error?.message)
-          : `Error while ${action}ing token`,
+          : "Error while preparing the transaction",
         status: "error",
       },
     });
-    log.error("tokenTransaction: Error while minting token", { error });
+    log.error("tokenTransaction: Error while preparing the transaction", { error });
     return {
       success: false,
       error: error?.message
         ? String(error?.message)
-        : `Error while ${action}ing token`,
+        : "Error while preparing the transaction",
     };
   }
 }
