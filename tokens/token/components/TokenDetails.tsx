@@ -530,27 +530,12 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                     <figure className="mr-4 shrink-0">
                       <Link
                         href={social.href}
-                        className="relative block"
+                        aria-label={social.icon}
+                        className="block"
                         rel="noopener noreferrer"
                         target="_blank"
                       >
                         <Socials icon={social.icon} svgPath={social.svgPath} />
-
-                        <div
-                          className="absolute -right-3 top-[60%] flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-green dark:border-jacarta-600"
-                          data-tippy-content={social.icon}
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            width="24"
-                            height="24"
-                            className="fill-white"
-                          >
-                            <path fill="none" d="M0 0h24v24H0z"></path>
-                            <path d="M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z"></path>
-                          </svg>
-                        </div>
                       </Link>
                     </figure>
                     <div className="flex flex-col justify-center">
