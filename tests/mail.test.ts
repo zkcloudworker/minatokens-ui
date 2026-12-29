@@ -22,6 +22,15 @@ function table(name: string, id: string) {
   const find = (where: Row) => tables[name].get(String(where[id])) ?? null;
   return {
     findUnique: async ({ where }: { where: Row }) => find(where),
+    // like the database: any case, and "_" fits every character
+    findMany: async ({ where }: { where: { email: { equals: string } } }) => {
+      const pattern = where.email.equals
+        .replace(/[.+]/g, "\\$&")
+        .replaceAll("_", ".");
+      return [...tables[name].entries()]
+        .filter(([key]) => new RegExp(`^${pattern}$`, "i").test(key))
+        .map(([key, row]) => ({ ...row, [id]: key }));
+    },
     create: async ({ data }: { data: Row }) => {
       tables[name].set(String(data[id]), data);
     },
@@ -209,7 +218,7 @@ describe("e-mail and Slack", () => {
       assert.ok(days > 364 && days < 367);
       assert.equal(messages.length, 1);
       assert.equal(messages[0].title, "Devnet: API key generated for Alex");
-      assert.match(messages[0].text, /\*E-mail:\* sent/);
+      assert.match(messages[0].text, /\*Delivery:\* sent/);
       assert.ok(!messages[0].text.includes(jwt));
     });
 
@@ -257,6 +266,25 @@ describe("e-mail and Slack", () => {
       assert.match(messages[1].text, /\*Email of the existing key:\* alex@example\.com/);
     });
 
+    it("does not depend on capital letters in the email", async () => {
+      await ask();
+      assert.equal((await ask({ email: "Alex@Example.COM" })).status, 200);
+      assert.equal(text(mails[1].form, "to"), "alex@example.com");
+      // an older entry
+      tables.aPIKey.set(ADDRESS, { email: "Alex@example.com" });
+      assert.equal((await ask()).status, 200);
+      assert.equal((await ask({ email: "alexx@example.com" })).status, 400);
+    });
+
+    it("is refused for a blocked email in any case, but not for a similar one", async () => {
+      tables.emailBlacklist.set("Bad_One@example.com", {});
+      for (const email of ["bad_one@example.com", "BAD_ONE@example.com"])
+        assert.equal((await ask({ email })).status, 400, email);
+      tables.emailBlacklist.clear();
+      tables.emailBlacklist.set("badxone@example.com", {});
+      assert.equal((await ask({ email: "bad_one@example.com" })).status, 200);
+    });
+
     it("is refused for blocked people and wrong values, without an e-mail", async () => {
       tables.emailBlacklist.set("alex@example.com", {});
       assert.equal((await ask()).status, 400);
@@ -295,6 +323,16 @@ describe("e-mail and Slack", () => {
         "Devnet: Subscription to MinaTokens news",
         "Devnet: Subscription to MinaTokens news (repeated)",
       ]);
+    });
+
+    it("knows an address in any case", async () => {
+      tables.emailSubscriptions.set("Old@example.com", { subscribed: false });
+      await generateSubscription("OLD@Example.com");
+      assert.deepEqual([...tables.emailSubscriptions.keys()], ["Old@example.com"]);
+      assert.equal(tables.emailSubscriptions.get("Old@example.com")?.subscribed, true);
+      assert.equal(mails.length, 0);
+      tables.emailBlacklist.set("Bad@example.com", {});
+      assert.equal((await generateSubscription("bad@example.com")).status, 400);
     });
 
     it("is saved also if the e-mail fails", async () => {
