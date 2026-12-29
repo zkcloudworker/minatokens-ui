@@ -20,6 +20,7 @@ import { debug } from "@/lib/debug";
 import { fetchPublicText } from "@/lib/fetch-public";
 import { fromUnits } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
+import { readContract } from "@/lib/transaction-lock";
 const chain = getChain();
 const log = logtail.with({
   chain,
@@ -101,9 +102,13 @@ export async function readTokenState(params: { tokenAddress: string }): Promise<
       };
     }
 
-    const adminContractPublicKey = tokenContract.admin.get();
-    const decimals = tokenContract.decimals.get().toNumber();
-    const isPaused = (tokenContract.paused.get() as Bool).toBoolean();
+    const { adminContractPublicKey, decimals, isPaused } = await readContract(
+      () => ({
+        adminContractPublicKey: tokenContract.admin.get(),
+        decimals: tokenContract.decimals.get().toNumber(),
+        isPaused: (tokenContract.paused.get() as Bool).toBoolean(),
+      })
+    );
     const totalSupply = fromUnits(
       Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt(),
       decimals
