@@ -221,12 +221,12 @@ export function TokenActionsTab({
                   <div className="ml-6 text-sm mt-2 dark:text-jacarta-200 md:text-left">
                     Bonding Curve Mint Price:{" "}
                     {formatAmount(Number(tokenState.mintPrice))}{" "}
-                    MINA
+                    MINA, 20% above the curve. The extra stays in the reserve.
                   </div>
                 )}
                 {tokenState?.redeemPrice && (
                   <div className="ml-6 text-sm mt-2 dark:text-jacarta-200 md:text-left">
-                    Bonding Curve Redeem Price:{" "}
+                    Bonding Curve Redeem Price: at least{" "}
                     {formatAmount(Number(tokenState.redeemPrice))}{" "}
                     MINA
                   </div>

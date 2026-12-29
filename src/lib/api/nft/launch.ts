@@ -283,10 +283,10 @@ export async function launchNftCollection(props: {
       } satisfies NftTransaction,
     };
   } catch (error) {
-    log.error("deployToken catch", { error });
+    log.error("launchNftCollection catch", { error });
     return {
       status: 500,
-      json: { error: "Failed to deploy token" },
+      json: { error: "Failed to launch the collection" },
     };
   }
 }

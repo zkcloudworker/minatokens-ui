@@ -10,7 +10,7 @@ import {
   getTokenState,
   getTransactionsByToken,
 } from "@/actions/info";
-import { canOptimizeImage } from "@/lib/arweave-url";
+import { TokenImage } from "@/components/common/TokenImage";
 import { DeployedTokenInfo, TokenState } from "@/tokens/lib/token";
 import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
@@ -315,13 +315,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
             {/* Image */}
             {item?.image && (
               <figure className="mb-8 md:w-2/5 md:flex-shrink-0 md:flex-grow-0 md:basis-auto lg:w-1/2">
-                <Image
+                <TokenImage
                   width={540}
                   height={670}
-                  src={item?.image ?? "/launchpad.png"}
-                  unoptimized={
-                    !canOptimizeImage(item?.image ?? "/launchpad.png")
-                  }
+                  src={item.image}
                   alt="token image"
                   className="cursor-pointer rounded-2.5xl w-[100%]"
                   data-bs-toggle="modal"
@@ -338,13 +335,10 @@ export default function TokenDetails({ tokenAddress }: ItemDetailsProps) {
                   aria-hidden="true"
                 >
                   <div className="modal-dialog !my-0 flex h-full items-center justify-center p-4">
-                    <Image
+                    <TokenImage
                       width={787}
                       height={984}
-                      src={item?.image ?? "/launchpad.png"}
-                      unoptimized={
-                        !canOptimizeImage(item?.image ?? "/launchpad.png")
-                      }
+                      src={item.image}
                       alt="token image"
                       className="w-full rounded-[0.625rem]"
                       loading="lazy"
