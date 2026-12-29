@@ -9,7 +9,7 @@ import { log as logtail } from "@/lib/server-log";
 import { getNftInfo } from "../info/nft-info";
 import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import { checkAddress } from "@/lib/address";
-import { checkCmsSignature } from "@/lib/cms-signature";
+import { CMS_DELETE_ACTION, checkCmsSignature } from "@/lib/cms-signature";
 
 const chain = getChain();
 const prismaChain = getPrismaChainName();
@@ -26,6 +26,8 @@ export interface CmsStoreNFTParams {
 
 export interface CmsStoreNFTResponse {
   success: boolean;
+  /** identifies the saved NFT, for example to delete it */
+  id: number;
 }
 
 export interface CmsReadNFTParams {
@@ -37,6 +39,20 @@ export interface CmsReadNFTParams {
 
 export interface CmsReadNFTResponse {
   nfts: CmsnftData[];
+}
+
+export interface CmsDeleteNFTParams {
+  collectionAddress: string;
+  /** from the answer of cms/store or cms/read. Several saved NFTs can have the same name. */
+  id: number;
+  /** made by the user who saved the NFT */
+  signature: string;
+}
+
+export interface CmsDeleteNFTResponse {
+  success: boolean;
+  /** 0 if this user has no such saved NFT, for example because it is already deleted */
+  deleted: number;
 }
 
 export interface CmsReserveNFTParams {
@@ -58,6 +74,15 @@ export interface CmsStoreSignatureData {
 
 export interface CmsReadSignatureData {
   collectionAddress: string;
+  nftName?: string;
+  expiry: number;
+}
+
+export interface CmsDeleteSignatureData {
+  action: typeof CMS_DELETE_ACTION;
+  collectionAddress: string;
+  id: number;
+  /** only for the user, who sees it in the wallet */
   nftName?: string;
   expiry: number;
 }
@@ -127,8 +152,15 @@ export async function cmsStoreNFT(props: {
     }
 
     const savedNft = await prisma.nFTCMS.create({
+      // field by field, because the caller must not choose the id or the dates
       data: {
-        ...nft,
+        collectionAddress: nft.collectionAddress,
+        name: nft.name,
+        symbol: nft.symbol,
+        description: nft.description,
+        imageURL: nft.imageURL,
+        metadataVerificationKeyHash: nft.metadataVerificationKeyHash,
+        price: nft.price,
         chain: prismaChain as PrismaChain,
         createdBy: signed.publicKey,
         traits: nft.traits ? JSON.stringify({ traits: nft.traits }) : undefined,
@@ -142,7 +174,7 @@ export async function cmsStoreNFT(props: {
 
     return {
       status: 200,
-      json: { success: true },
+      json: { success: true, id: savedNft.id },
     };
   } catch (error: any) {
     log.error("Error verifying signature", { error });
@@ -222,6 +254,53 @@ export async function cmsReadNFT(props: {
       status: 400,
       json: { error: error?.message },
     };
+  }
+}
+
+/** the largest id that the database can hold */
+const MAX_ID = 2 ** 31 - 1;
+
+export async function cmsDeleteNFT(props: {
+  params: CmsDeleteNFTParams;
+  name: ApiName;
+  apiKeyAddress: string;
+}): Promise<ApiResponse<CmsDeleteNFTResponse>> {
+  const { collectionAddress, id, signature } = props.params;
+  if (!Number.isInteger(id) || id <= 0 || id > MAX_ID)
+    return {
+      status: 400,
+      json: { error: "The id of the saved NFT is required" },
+    };
+  const signed = checkCmsSignature({
+    signature,
+    chain,
+    action: CMS_DELETE_ACTION,
+  });
+  if (!signed.ok) return { status: 401, json: { error: signed.error } };
+  if (
+    typeof collectionAddress !== "string" ||
+    signed.data.collectionAddress !== collectionAddress ||
+    signed.data.id !== id
+  )
+    return {
+      status: 400,
+      json: { error: "The signature was made for another saved NFT" },
+    };
+
+  try {
+    const { count } = await prisma.nFTCMS.deleteMany({
+      where: {
+        id,
+        collectionAddress,
+        chain: prismaChain as PrismaChain,
+        // only the user who saved an NFT can delete it
+        createdBy: signed.publicKey,
+      },
+    });
+    return { status: 200, json: { success: true, deleted: count } };
+  } catch (error: any) {
+    log.error("Cannot delete the saved NFT", { error });
+    return { status: 500, json: { error: "Cannot delete the saved NFT" } };
   }
 }
 
