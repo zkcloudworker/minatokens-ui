@@ -1,4 +1,3 @@
-"use server";
 import { apiHandler } from "@/lib/api/api";
 import { prove } from "@/lib/api/transaction/prove";
 import {

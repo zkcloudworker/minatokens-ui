@@ -1,9 +1,11 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PublicKey, UInt64, Mina, TokenId, PrivateKey } from "o1js";
 import {
   buildNftTransaction,
@@ -11,7 +13,6 @@ import {
   LAUNCH_FEE,
   TRANSACTION_FEE,
 } from "@silvana-one/abi";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import {
   NftTransaction,
   NftTransactions,
@@ -25,14 +26,12 @@ import {
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress, checkPrivateKey } from "../utils/address";
+import { requiredMina } from "../utils/token-params";
 import { accountExists } from "@/lib/account";
 import { debug } from "@/lib/debug";
-import { getWallet, getChain, convertToPrismaChain } from "@/lib/chain";
+import { getNftWallet, getChain } from "@/lib/chain";
 import { getAccountNonce } from "../../nonce";
-import { getFee } from "@/lib/fee";
-import { saveMesaPrivateKey } from "@/lib/mesa/keys";
-import { MesaKeyPersistenceError } from "@/lib/mesa/retry";
-const WALLET = getWallet();
+import { DEFAULT_FEE } from "@/lib/fee";
 const chain = getChain();
 const DEBUG = debug();
 
@@ -50,9 +49,9 @@ export async function nftTransaction(props: {
   try {
     const { name, params: txParams, apiKeyAddress } = props;
     const txType = txParams.txType;
-    if (DEBUG) console.log("NFT transaction", name, txParams);
+    if (DEBUG) console.log("NFT transaction", name, withoutPrivateKeys(txParams));
     if (DEBUG) console.log("chain", chain);
-    await initBlockchain();
+    await initBlockchain({ chain });
     const FEE = txType === "nft:mint" ? LAUNCH_FEE : TRANSACTION_FEE;
 
     if (!checkAddress(txParams.sender)) {
@@ -94,6 +93,20 @@ export async function nftTransaction(props: {
     //     json: { error: "Price is required for offer and bid" },
     //   };
     // }
+
+    if (
+      txType === "nft:buy" &&
+      (typeof txParams.nftBuyParams?.price !== "number" ||
+        !(txParams.nftBuyParams.price > 0))
+    ) {
+      return {
+        status: 400,
+        json: {
+          error:
+            "nftBuyParams.price is required for nft:buy, it is the highest price in MINA that the buyer accepts",
+        },
+      };
+    }
 
     if (txParams.developerFee && typeof txParams.developerFee !== "number") {
       return {
@@ -239,11 +252,11 @@ export async function nftTransaction(props: {
 
     const symbol = "NFT";
 
-    const fee = txParams.fee ?? (await getFee({ params: { weight: 6 } }));
+    const fee = txParams.fee ?? DEFAULT_FEE;
     txParams.fee = fee;
     const collectionAddress = PublicKey.fromBase58(txParams.collectionAddress);
     if (DEBUG) console.log("Collection", collectionAddress.toBase58());
-    const wallet = PublicKey.fromBase58(WALLET);
+    const wallet = PublicKey.fromBase58(getNftWallet());
 
     // const amount =
     //   "amount" in txParams && txParams.amount
@@ -314,7 +327,11 @@ export async function nftTransaction(props: {
     //   "to" in txParams && txParams.to
     //     ? Mina.hasAccount(PublicKey.fromBase58(txParams.to), tokenId) === false
     //     : false;
-    const requiredBalance = (FEE + fee) / 1_000_000_000;
+    const requiredBalance = requiredMina({
+      provingFee: FEE,
+      fee,
+      newAccounts: txType === "nft:mint" || txType === "nft:sell" ? 1 : 0,
+    });
     if (requiredBalance > balance) {
       return {
         status: 400,
@@ -358,22 +375,6 @@ export async function nftTransaction(props: {
           status: 400,
           json: { error: "Invalid offer contract private key" },
         };
-
-      // Mesa upgrade: persist the generated NFT offer account private key (testnet only).
-      const mesaChain = convertToPrismaChain(chain);
-      if (mesaChain && offerPrivateKey && offerAddress) {
-        await saveMesaPrivateKey({
-          publicKey: offerAddress,
-          privateKey: offerPrivateKey,
-          walletAddress: txParams.sender,
-          operation: "NFT_SELL",
-          accountType: "TOKEN",
-          mainAccountPublicKey: txParams.collectionAddress,
-          chain: mesaChain,
-          source: "api",
-          context: { role: "offer" },
-        });
-      }
     }
 
     // let bidPrivateKey: string | undefined =
@@ -428,25 +429,9 @@ export async function nftTransaction(props: {
         PrivateKey.fromBase58(txParams.nftMintParams.addressPrivateKey)
           .toPublicKey()
           .toBase58();
-
-      // Mesa upgrade: persist the generated NFT account private key (testnet only).
-      const mesaChain = convertToPrismaChain(chain);
-      if (mesaChain) {
-        await saveMesaPrivateKey({
-          publicKey: txParams.nftMintParams.address,
-          privateKey: txParams.nftMintParams.addressPrivateKey,
-          walletAddress: txParams.sender,
-          operation: "NFT_MINT",
-          accountType: "TOKEN",
-          mainAccountPublicKey: txParams.collectionAddress,
-          chain: mesaChain,
-          source: "api",
-          context: { role: "nft_mint" },
-        });
-      }
     }
 
-    if (DEBUG) console.log("building tx", txParams);
+    if (DEBUG) console.log("building tx", withoutPrivateKeys(txParams));
     const {
       tx,
       request,
@@ -488,8 +473,10 @@ export async function nftTransaction(props: {
     const payloads = createTransactionPayloads(tx);
 
     if (txType === "nft:mint") {
-      (request as NftMintTransactionParams).nftMintParams = {
-        ...txParams.nftMintParams,
+      // The request also has the expiry that the prover needs
+      const mintRequest = request as NftMintTransactionParams;
+      mintRequest.nftMintParams = {
+        ...mintRequest.nftMintParams,
         storage,
         metadata: metadataRoot,
       };
@@ -512,12 +499,6 @@ export async function nftTransaction(props: {
       } satisfies NftTransaction,
     };
   } catch (error) {
-    if (error instanceof MesaKeyPersistenceError) {
-      return {
-        status: 503,
-        json: { error: "Could not persist deployment key — please retry" },
-      };
-    }
     return {
       status: 400,
       json: {

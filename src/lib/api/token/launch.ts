@@ -1,9 +1,11 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PrivateKey, PublicKey, Mina } from "o1js";
 import { buildTokenLaunchTransaction, LAUNCH_FEE } from "@silvana-one/abi";
 import {
@@ -13,16 +15,13 @@ import {
   LaunchTokenBondingCurveAdminParams,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import { checkAddress, checkPrivateKey } from "../utils/address";
 import { debug } from "@/lib/debug";
-import { getWallet, getChain, convertToPrismaChain } from "@/lib/chain";
-import { getFee } from "@/lib/fee";
+import { getWallet, getChain } from "@/lib/chain";
+import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
-import { saveMesaPrivateKeys } from "@/lib/mesa/keys";
-import { MesaKeyPersistenceError } from "@/lib/mesa/retry";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "token",
@@ -42,10 +41,10 @@ export async function deployToken(props: {
 }): Promise<ApiResponse<TokenTransaction>> {
   const { params, name, apiKeyAddress } = props;
   const { symbol, decimals, uri } = params;
-  if (DEBUG) console.log("Deploying token", params);
+  if (DEBUG) console.log("Deploying token", withoutPrivateKeys(params));
   console.log("chain", chain);
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (params.nonce && typeof params.nonce !== "number") {
       return {
@@ -174,7 +173,7 @@ export async function deployToken(props: {
     // const adminContractPublicKey = adminContractPrivateKey.toPublicKey();
     // if (DEBUG) console.log("Admin Contract", adminContractPublicKey.toBase58());
     const wallet = PublicKey.fromBase58(WALLET);
-    const fee = params.fee ?? (await getFee({ params: { weight: 6 } }));
+    const fee = params.fee ?? DEFAULT_FEE;
     params.fee = fee;
     params.memo = params.memo
       ? params.memo.substring(0, 30)
@@ -185,7 +184,7 @@ export async function deployToken(props: {
     // const developerAddress = PublicKey.fromBase58(apiKeyAddress);
     await fetchMinaAccount({
       publicKey: sender,
-      force: true,
+      force: false,
     });
 
     if (!Mina.hasAccount(sender)) {
@@ -235,36 +234,6 @@ export async function deployToken(props: {
         .toPublicKey()
         .toBase58();
 
-    // Mesa upgrade: atomically persist the generated contract private keys
-    // (testnet only). Fail-closed — saveMesaPrivateKeys throws on failure, which
-    // aborts before the tx is built/signed/returned, so no account is deployed
-    // without its key saved.
-    const mesaChain = convertToPrismaChain(chain);
-    if (mesaChain) {
-      await saveMesaPrivateKeys([
-        {
-          publicKey: params.tokenAddress,
-          privateKey: params.tokenContractPrivateKey,
-          walletAddress: params.sender,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "api",
-          context: { role: "token", symbol },
-        },
-        {
-          publicKey: params.adminContractAddress,
-          privateKey: params.adminContractPrivateKey,
-          walletAddress: params.sender,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "api",
-          context: { role: "admin", symbol },
-        },
-      ]);
-    }
-
     const { tx, request, adminType } = await buildTokenLaunchTransaction({
       chain,
       args: params,
@@ -295,13 +264,6 @@ export async function deployToken(props: {
       } satisfies TokenTransaction,
     };
   } catch (error) {
-    if (error instanceof MesaKeyPersistenceError) {
-      log.error("deployToken: key persistence failed", { error });
-      return {
-        status: 503,
-        json: { error: "Could not persist deployment key — please retry" },
-      };
-    }
     log.error("deployToken catch", { error });
     return {
       status: 500,

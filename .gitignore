@@ -40,4 +40,12 @@ next-env.d.ts
 /.vscode
 
 plans/
+test-tokens/
 .claude/
+
+# Mesa upgrade, Phase 0: keep secrets and prover caches out of git
+.env*
+!.env.example
+!.env.*.example
+cache/
+cache-*/

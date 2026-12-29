@@ -1,0 +1,15 @@
+# Not needed for the build, or must never leave this computer.
+# Do not add "data": data/socials.ts is code.
+.env
+.env.*
+!.env.example
+.claude
+.github
+.vscode
+ci
+dist
+docs
+plans
+tests
+*.pem
+*.tsbuildinfo

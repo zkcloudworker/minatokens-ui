@@ -1,33 +1,30 @@
 "use client";
 
-import Sidebar from "@/tokens/components/Sidebar";
 import {
-  algoliaGetCollectionList,
   algoliaGetTokenList,
-} from "@/tokens/lib/search";
+  getTokenBids,
+  getTokenOffers,
+  getTokenState,
+} from "@/actions/info";
 import { DeployedTokenInfo, TokenState } from "@/tokens/lib/token";
 import Image from "next/image";
 import Link from "next/link";
 import React, { useEffect, useState, useContext } from "react";
 import { SearchContext } from "@/context/search";
 import { AddressContext } from "@/context/address";
-import { batchLikesCounts, writeLike, getUsersLikes } from "@/lib/likes";
+import { batchLikesCounts, writeLike, getUsersLikes } from "@/actions/user";
+import { canOptimizeImage } from "@/lib/arweave-url";
 
 // import tippy from "tippy.js";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
-import { getTokenState } from "@/tokens/lib/state";
 import Highlight from "./Highlight";
 import Pagination from "../common/Pagination";
-import { unavailableCountry, checkAvailability } from "@/lib/availability";
-import NotAvailable from "@/components/pages/NotAvailable";
 import { log } from "@/lib/log";
+import { fromChainPrice, fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { useTokenDetails } from "@/context/details";
-import { getTokenBids, getTokenOffers } from "@/lib/trade";
 import { Order } from "@/components/orderbook/OrderBook";
-import { getSiteType } from "@/lib/chain";
 
 const DEBUG = process.env.NEXT_PUBLIC_DEBUG === "true";
-const siteType = getSiteType();
 /*
 interface Item {
   id: number;
@@ -66,13 +63,13 @@ const initialCategories: Category[] = [
   {
     id: "owned",
     selected: false,
-    name: siteType === "token" ? "Tokens I own" : "My NFTs",
+    name: "Tokens I own",
     icon: "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v5.5a2.5 2.5 0 1 0 0 5V20a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4zm6.085 15a1.5 1.5 0 0 1 2.83 0H20v-2.968a4.5 4.5 0 0 1 0-8.064V5h-9.085a1.5 1.5 0 0 1-2.83 0H4v14h4.085zM9.5 11a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
   },
   {
     id: "issued",
     selected: false,
-    name: siteType === "token" ? "Tokens I issued" : "Collections I created",
+    name: "Tokens I issued",
     icon: "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v5.5a2.5 2.5 0 1 0 0 5V20a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4zm6.085 15a1.5 1.5 0 0 1 2.83 0H20v-2.968a4.5 4.5 0 0 1 0-8.064V5h-9.085a1.5 1.5 0 0 1-2.83 0H4v14h4.085zM9.5 11a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm0 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z",
   },
   {
@@ -107,23 +104,13 @@ export default function TokenList({
   const [refreshCounter, setRefreshCounter] = useState<number>(0);
   const { state, dispatch } = useTokenDetails();
   const [itemsToDisplay, setItemsToDisplay] = useState<DeployedTokenInfo[]>([]);
-  const [collections, setCollections] = useState<DeployedTokenInfo[]>([]);
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [numberOfItems, setNumberOfItems] = useState<number>(
     initialNumberOfItems ?? numberOfItemsOptions[2]
   );
-  const [isAvailable, setIsAvailable] = useState<boolean>(!unavailableCountry);
   const { search } = useContext(SearchContext);
   const { address, setAddress } = useContext(AddressContext);
-
-  useEffect(() => {
-    // tippy("[data-tippy-content]");
-    checkAvailability({ address }).then((result) => {
-      setIsAvailable(!result);
-      if (result) window.location.href = "/not-available";
-    });
-  }, [address]);
 
   const listOfNumberOfItems =
     initialNumberOfItems && !numberOfItemsOptions.includes(initialNumberOfItems)
@@ -258,7 +245,6 @@ export default function TokenList({
         favorites: onlyFavorites ? state.favorites : [],
         ownedByAddress: onlyOwned ? userAddress : undefined,
         issuedByAddress: onlyIssued ? userAddress : undefined,
-        collectionAddress,
       });
 
       let newItems: DeployedTokenInfo[] = searchResult?.hits ?? [];
@@ -292,7 +278,6 @@ export default function TokenList({
       for (const token of tokensToFetch) {
         const state = await getTokenState({
           tokenAddress: token.tokenAddress,
-          info: token,
         });
         if (state.success) {
           if (DEBUG) console.log("fetchTokenState", token.tokenAddress);
@@ -309,11 +294,7 @@ export default function TokenList({
         .filter((item) => state.likes[item.tokenAddress] === undefined)
         .map((item) => item.tokenAddress);
       if (addresses.length === 0) return;
-      const newLikes = await batchLikesCounts({
-        tokens: addresses.map((address) => ({
-          address,
-        })),
-      });
+      const newLikes = await batchLikesCounts(addresses);
       setLikes(
         newLikes.map((like) => ({
           tokenAddress: like.address,
@@ -332,15 +313,6 @@ export default function TokenList({
     };
     fetchFavorites();
   }, [address]);
-
-  useEffect(() => {
-    const fetchCollections = async () => {
-      const collections = await algoliaGetCollectionList();
-      console.log("collections", collections);
-      setCollections(collections);
-    };
-    fetchCollections();
-  }, []);
 
   useEffect(() => {
     const fetchOrderbook = async () => {
@@ -366,11 +338,12 @@ export default function TokenList({
             rawOffer === null
               ? undefined
               : ({
-                amount: Number(rawOffer.amount) / 10 ** decimals,
-                price: Number(rawOffer.price) / 10 ** 9,
+                amount: fromUnits(rawOffer.amount, decimals),
+                price: fromChainPrice(rawOffer.price, decimals),
+                chainPrice: Number(rawOffer.price),
                 address: rawOffer.offerAddress,
                 type: "offer",
-              } as Order);
+              } satisfies Order);
 
           if (offer) setOffer(address, offer);
         }
@@ -389,11 +362,12 @@ export default function TokenList({
             rawBid === null
               ? undefined
               : ({
-                amount: Number(rawBid.amount) / 10 ** decimals,
-                price: Number(rawBid.price) / 10 ** 9,
+                amount: fromUnits(rawBid.amount, MINA_DECIMALS),
+                price: fromChainPrice(rawBid.price, decimals),
+                chainPrice: Number(rawBid.price),
                 address: rawBid.bidAddress,
                 type: "bid",
-              } as Order);
+              } satisfies Order);
           if (bid) setBid(address, bid);
           setIsPriceLoaded(address, true);
         }
@@ -404,7 +378,6 @@ export default function TokenList({
 
   return (
     <>
-      {isAvailable && (
         <section>
           <picture className="pointer-events-none absolute inset-x-0 top-0 -z-10 dark:hidden">
             <Image
@@ -561,13 +534,13 @@ export default function TokenList({
                             onClick={() => setNumberOfItems(elm)}
                             key={i}
                             className={
-                              numberOfItems == elm
+                              numberOfItems === elm
                                 ? "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm text-jacarta-700 transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                                 : "dropdown-item flex w-full items-center justify-between rounded-xl px-5 py-2 text-left font-display text-sm transition-colors hover:bg-jacarta-50 dark:text-white dark:hover:bg-jacarta-600"
                             }
                           >
                             {elm}
-                            {numberOfItems == elm && (
+                            {numberOfItems === elm && (
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
                                 viewBox="0 0 24 24"
@@ -589,11 +562,6 @@ export default function TokenList({
             )}
 
             <div className="lg:flex mt-6">
-              {/* Sidebar */}
-              {siteType === "nft" && hideSidebar !== true && (
-                <Sidebar collections={collections} />
-              )}
-              {/* end sidebar */}
               {/* Content */}
               <div className="grid grid-cols-1 gap-[1.875rem] md:grid-cols-2 lg:grid-cols-4">
                 {itemsToDisplay.map((elm, i) => (
@@ -624,6 +592,9 @@ export default function TokenList({
                             width={230}
                             height={230}
                             src={elm.image ?? "/launchpad.png"}
+                            unoptimized={
+                              !canOptimizeImage(elm.image ?? "/launchpad.png")
+                            }
                             alt="token 5"
                             className="w-full rounded-[0.625rem]"
                             loading="lazy"
@@ -727,24 +698,6 @@ export default function TokenList({
                         </div>
                       </div>*/}
                       </div>
-                      {siteType === "nft" && (
-                        <div className="mt-2 text-sm">
-                          <Link
-                            href={`/collection/${(elm as any).collectionAddress
-                              }`}
-                            className="flex hover:text-accent"
-                          >
-                            <span className="mr-1 text-jacarta-700 dark:text-jacarta-200 float-left">
-                              Collection:{" "}
-                              <Highlight
-                                item={elm}
-                                attribute="collectionName"
-                              />
-                            </span>
-                          </Link>
-                        </div>
-                      )}
-                      {siteType === "token" && (
                         <div className="mt-2 mb-6 text-sm">
                           <span className="text-jacarta-500 dark:text-jacarta-300 float-left">
                             <Highlight item={elm} attribute="symbol" />
@@ -761,7 +714,6 @@ export default function TokenList({
                               }`}
                           </span>
                         </div>
-                      )}
 
                       <div className="mt-2 flex items-center justify-between">
                         {/* <button
@@ -798,8 +750,6 @@ export default function TokenList({
             <Pagination page={page} setPage={setPage} totalPages={totalPages} />
           </div>
         </section>
-      )}
-      {!isAvailable && <NotAvailable />}
     </>
   );
 }

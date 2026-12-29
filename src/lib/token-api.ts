@@ -1,5 +1,4 @@
-"use server";
-
+import "server-only";
 import { TokenAPI } from "@silvana-one/mina-prover";
 import { JobStatus } from "@silvana-one/prover";
 import { JobResult, TokenTransaction } from "@silvana-one/api";
@@ -15,13 +14,6 @@ function getAPI(): TokenAPI {
     chain,
     repo: process.env.ZKCW_TOKEN_REPO,
   });
-}
-
-export async function proveTransaction(
-  params: TokenTransaction
-): Promise<string | undefined> {
-  const api = getAPI();
-  return api.proveTransaction(params);
 }
 
 export async function proveTransactions(

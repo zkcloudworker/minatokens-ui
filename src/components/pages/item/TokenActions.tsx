@@ -1,4 +1,5 @@
 "use client";
+import { fromUnits, MINA_DECIMALS } from "@/lib/units";
 import type { TokenState } from "@/tokens/lib/token";
 import Link from "next/link";
 import { useContext, useEffect, useState, useCallback } from "react";
@@ -9,7 +10,7 @@ import { ContactAuthorized } from "./ContactAuthorized";
 import { TokenActionComponent } from "./TokenAction";
 import { TokenStateTabLoading } from "./TokenStateLoading";
 import { AddressContext } from "@/context/address";
-import { balance } from "@/lib/api/info/token-info";
+import { balance } from "@/actions/info";
 import { debug } from "@/lib/debug";
 import { useTokenDetails } from "@/context/details";
 const DEBUG = debug();
@@ -159,25 +160,17 @@ export function TokenActionsTab({
       return;
     }
 
-    const tokenBalance = await balance({
-      params: { address, tokenAddress },
-      name: "info:balance",
-      apiKeyAddress: "",
-    });
+    const tokenBalance = await balance({ address, tokenAddress });
     if (DEBUG) console.log("Token balance", tokenBalance);
     if (tokenBalance.status === 200 && tokenBalance.json.balance !== null) {
-      setTokenBalance((tokenBalance.json.balance ?? 0) / 10 ** decimals);
+      setTokenBalance(fromUnits(tokenBalance.json.balance ?? 0, decimals));
     } else {
       setTokenBalance(undefined);
     }
 
-    const minaBalance = await balance({
-      params: { address },
-      name: "info:balance",
-      apiKeyAddress: "",
-    });
+    const minaBalance = await balance({ address });
     if (minaBalance.status === 200 && minaBalance.json.balance !== null) {
-      setMinaBalance((minaBalance.json.balance ?? 0) / 10 ** 9);
+      setMinaBalance(fromUnits(minaBalance.json.balance ?? 0, MINA_DECIMALS));
     } else {
       setMinaBalance(undefined);
     }

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import {
   Mina,
   PublicKey,
@@ -11,14 +11,15 @@ import {
   UInt64,
   UInt32,
 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
+import { assertUnusedStateZero } from "@silvana-one/storage";
 import { checkAddress } from "../utils/address";
 import { NftV2RequestAnswer, NftRequestParams } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
 import { algoliasearch } from "algoliasearch";
-import { getChain } from "@/lib/chain";
+import { getChain, type SupportedChain } from "@/lib/chain";
 
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getChain();
 const log = logtail.with({
   service: "nft-info-v2",
@@ -38,9 +39,6 @@ export async function getNFTState(props: {
   const { params, name, apiKeyAddress } = props;
   console.log("getNFTState", params);
   const { collectionAddress, nftAddress } = params;
-  if (chain === "zeko:testnet") {
-    return { status: 400, json: { error: "Zeko is not supported" } };
-  }
   if (
     collectionAddress !==
     "B62qs2NthDuxAT94tTFg6MtuaP1gaBxTZyNv9D3uQiQciy1VsaimNFT"
@@ -78,12 +76,12 @@ export async function getNFTState(props: {
     };
   }
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     const contractPublicKey = PublicKey.fromBase58(collectionAddress);
     const nftPublicKey = PublicKey.fromBase58(nftAddress);
     const tokenId = TokenId.derive(contractPublicKey);
 
-    await fetchMinaAccount({ publicKey: contractPublicKey, force: true });
+    await fetchMinaAccount({ publicKey: contractPublicKey, force: false });
     if (!Mina.hasAccount(contractPublicKey)) {
       return { status: 400, json: { error: "NFT contract account not found" } };
     }
@@ -108,22 +106,7 @@ export async function getNFTState(props: {
       });
       return { status: 400, json: { error: "NFT app state not found" } };
     }
-    const NFTState_length = 8;
-    if (fields.length !== NFTState_length) {
-      console.error("getNFTState: NFT app state has invalid fields length", {
-        nftAddress,
-      });
-      return {
-        status: 400,
-        json: { error: "NFT app state has invalid length" },
-      };
-    }
-    if (NFTState.sizeInFields() !== NFTState_length) {
-      console.error("getNFTState: NFTState has invalid length", {
-        nftAddress,
-      });
-      return { status: 400, json: { error: "NFTState has invalid length" } };
-    }
+    assertUnusedStateZero(fields, NFTState.sizeInFields(), "MinaNFT V2");
 
     const state: NFTState = NFTState.fromFields(fields);
     const name = Encoding.stringFromFields([state.name]);
@@ -283,6 +266,9 @@ export async function loadFromIPFS(
   if (IPFS_URL === undefined || IPFS_TOKEN === undefined) {
     throw new Error("IPFS_URL or IPFS_TOKEN is not defined");
   }
+  // the hash comes from the blockchain, where everybody can write any text
+  if (!/^[A-Za-z0-9]{40,100}$/.test(hash))
+    return { success: false, error: "Invalid IPFS hash" };
   try {
     const url = IPFS_URL + hash + "?pinataGatewayToken=" + IPFS_TOKEN;
     const response = await fetch(url);
@@ -301,7 +287,7 @@ export async function loadFromIPFS(
 export async function algoliaGetNFT(params: {
   contractAddress: string;
   name: string;
-  chain: "mina:devnet" | "mina:testnet" | "mina:mainnet" | "zeko:testnet";
+  chain: SupportedChain;
 }): Promise<object | undefined> {
   const { contractAddress, name, chain } = params;
   if (NFT_ALGOLIA_KEY === undefined)
@@ -310,14 +296,7 @@ export async function algoliaGetNFT(params: {
     throw new Error("NFT_ALGOLIA_PROJECT is undefined");
   try {
     const client = algoliasearch(NFT_ALGOLIA_PROJECT, NFT_ALGOLIA_KEY);
-    const algoliaChain =
-      chain === "mina:mainnet"
-        ? "mainnet"
-        : chain === "mina:devnet"
-        ? "devnet"
-        : chain === "mina:testnet"
-        ? "testnet"
-        : "zeko";
+    const algoliaChain = chain === "mina:mainnet" ? "mainnet" : "devnet";
     const result = await client.getObject({
       indexName: algoliaChain,
       objectID: algoliaChain + "." + contractAddress + "." + name,

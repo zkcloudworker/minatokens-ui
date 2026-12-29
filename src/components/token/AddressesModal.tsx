@@ -1,26 +1,14 @@
 /* eslint-disable react/no-unescaped-entities */
 import React, { useState } from "react";
-import { checkAddress } from "@/lib/address";
+import { checkAddress } from "@/actions/info";
 import { MintAddress } from "@/tokens/lib/token";
 
-const MINT_TEST = process.env.NEXT_PUBLIC_MINT_TEST === "true";
-const initialAddresses: MintAddress[] = MINT_TEST
-  ? [
-      {
-        amount: 1000,
-        address: "B62qobAYQBkpC8wVnRzydrtCgWdkYTqsfXTcaLdGq1imtqtKgAHN29K",
-      },
-      {
-        amount: 2000,
-        address: "B62qiq7iTTP7Z2KEpQ9eF9UVGLiEKAjBpz1yxyd2MwMrxVwpAMLta2h",
-      },
-    ]
-  : [
-      {
-        amount: "",
-        address: "",
-      },
-    ];
+const initialAddresses: MintAddress[] = [
+  {
+    amount: "",
+    address: "",
+  },
+];
 
 export interface MintAddressesModalProps {
   onSubmit: (mintAddresses: MintAddress[]) => void;
@@ -39,11 +27,10 @@ export function AddressesModal({
     index: number,
     e: React.ChangeEvent<HTMLInputElement>
   ) {
-    setAddresses((items) => {
-      const newAddresses = [...items];
-      newAddresses[index].address = e.target.value;
-      return newAddresses;
-    });
+    const address = e.target.value;
+    setAddresses((items) =>
+      items.map((item, i) => (i === index ? { ...item, address } : item))
+    );
     const isValid =
       e.target.value.length === 0 ? true : await checkAddress(e.target.value);
     if (isValid) {
@@ -135,15 +122,16 @@ export function AddressesModal({
                 <div className="w-1/5">
                   <input
                     type="number"
-                    className="h-12 w-full border border-r-0 border-jacarta-100 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
+                    className="h-12 w-full border border-r-0 border-jacarta-100 px-3 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
                     placeholder="amount"
                     value={address.amount}
                     onChange={(e) => {
-                      setAddresses((items) => {
-                        const newAddresses = [...items];
-                        newAddresses[index].amount = parseFloat(e.target.value);
-                        return newAddresses;
-                      });
+                      const amount = parseFloat(e.target.value) || "";
+                      setAddresses((items) =>
+                        items.map((item, i) =>
+                          i === index ? { ...item, amount } : item
+                        )
+                      );
                     }}
                   />
                 </div>
@@ -151,7 +139,7 @@ export function AddressesModal({
                 <div className="w-4/5">
                   <input
                     type="text"
-                    className="h-12 w-full rounded-r-lg border border-jacarta-100 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
+                    className="h-12 w-full rounded-r-lg border border-jacarta-100 px-3 text-sm focus:ring-inset focus:ring-accent dark:border-jacarta-600 dark:bg-jacarta-700 dark:text-white dark:placeholder-jacarta-300"
                     placeholder="address (B62...)"
                     value={address.address}
                     onChange={(e) => onChangeAddress(index, e)}

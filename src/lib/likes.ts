@@ -1,9 +1,9 @@
-"use server";
+import "server-only";
 import { Chain } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getPrismaChainName } from "./chain";
 import { debug } from "./debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const chain = getPrismaChainName() as Chain;
 const log = logtail.with({
   service: "likes",

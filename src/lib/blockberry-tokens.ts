@@ -1,8 +1,9 @@
-"use server";
+import "server-only";
 import { getChain } from "./chain";
+import { blockberryUrl } from "./blockberry";
 const { BLOCKBERRY_API } = process.env;
 const chain = getChain();
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "blockberry-tokens",
   chain,
@@ -83,7 +84,6 @@ export interface BlockberryTokens {
 export async function getAllTokensByAddress(params: {
   account: string;
 }): Promise<BlockberryTokenData[]> {
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return [];
   const { account } = params;
   let allTokens: BlockberryTokenData[] = [];
   let page = 0;
@@ -111,7 +111,6 @@ export async function getTokensByAddress(params: {
   page?: number;
   size?: number;
 }): Promise<BlockberryTokens | undefined> {
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return undefined;
   const { account, page = 0, size = 50 } = params;
 
   if (BLOCKBERRY_API === undefined) {
@@ -127,7 +126,9 @@ export async function getTokensByAddress(params: {
   };
   try {
     const response = await fetch(
-      `https://api.blockberry.one/mina-${chain}/v1/tokens/accounts/${account}?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`,
+      blockberryUrl(
+        `tokens/accounts/${encodeURIComponent(account)}?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
+      ),
       options
     );
     if (!response.ok) {
@@ -194,7 +195,6 @@ export async function getTokenHoldersByTokenId(params: {
   page?: number;
   size?: number;
 }): Promise<BlockberryTokenHolders | undefined> {
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return undefined;
   const { tokenId, page = 0, size = 50 } = params;
   if (BLOCKBERRY_API === undefined) {
     throw new Error("BLOCKBERRY_API is undefined");
@@ -209,7 +209,9 @@ export async function getTokenHoldersByTokenId(params: {
   };
   try {
     const response = await fetch(
-      `https://api.blockberry.one/mina-${chain}/v1/tokens/${tokenId}/holders?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`,
+      blockberryUrl(
+        `tokens/${encodeURIComponent(tokenId)}/holders?page=${page}&size=${size}&orderBy=DESC&sortBy=BALANCE`
+      ),
       options
     );
     if (!response.ok) {
@@ -315,7 +317,6 @@ export async function getTransactionsByToken(params: {
   page?: number;
   size?: number;
 }): Promise<BlockberryTokenTransactions | undefined> {
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return undefined;
   const { tokenId, page = 0, size = 50 } = params;
   if (BLOCKBERRY_API === undefined) {
     throw new Error("BLOCKBERRY_API is undefined");
@@ -330,7 +331,9 @@ export async function getTransactionsByToken(params: {
   };
   try {
     const response = await fetch(
-      `https://api.blockberry.one/mina-${chain}/v1/tokens/${tokenId}/txs?page=${page}&size=${size}&orderBy=DESC&sortBy=AGE`,
+      blockberryUrl(
+        `tokens/${encodeURIComponent(tokenId)}/txs?page=${page}&size=${size}&orderBy=DESC&sortBy=AGE`
+      ),
       options
     );
     if (!response.ok) {
@@ -357,7 +360,6 @@ export interface BlockberryScamInfo {
 export async function getBlockberryScamInfo(params: {
   address: string;
 }): Promise<BlockberryScamInfo[] | undefined> {
-  if (chain === "zeko:testnet" || chain === "mina:testnet") return undefined;
   const { address } = params;
   if (BLOCKBERRY_API === undefined) {
     throw new Error("BLOCKBERRY_API is undefined");
@@ -371,7 +373,9 @@ export async function getBlockberryScamInfo(params: {
   };
   try {
     const response = await fetch(
-      `https://api.blockberry.one/mina-${chain}/v1/security/scams?onChainIds=${address}`,
+      blockberryUrl(
+        `security/scams?onChainIds=${address}`
+      ),
       options
     );
     if (!response.ok) {

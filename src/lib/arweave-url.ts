@@ -18,6 +18,23 @@
 const ARWEAVE_TXID =
   /^(https?:\/\/(?:[^/]+\.)?arweave\.net\/[A-Za-z0-9_-]{43})(?:[/?#].*)?$/;
 
+/** The address of a file on Arweave. */
+export function arweaveUrl(hash: string): string {
+  return `https://arweave.net/${hash}`;
+}
+
+/**
+ * Whether Next.js may resize the image. Only files of this site and Arweave files:
+ * images of other hosts are loaded by the browser directly, so that the site
+ * does not download any address that somebody writes into token metadata.
+ */
+export function canOptimizeImage(url: string): boolean {
+  return (
+    (url.startsWith("/") && !url.startsWith("//")) ||
+    /^https:\/\/([a-z0-9-]+\.)?arweave\.net\//.test(url)
+  );
+}
+
 export function normalizeArweaveUrl(url: string): string;
 export function normalizeArweaveUrl(url: string | undefined): string | undefined;
 export function normalizeArweaveUrl(url?: string): string | undefined {

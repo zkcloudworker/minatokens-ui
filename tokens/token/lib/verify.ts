@@ -1,205 +1,76 @@
-"use server";
-import { fetchMinaAccount } from "@silvana-one/mina-utils";
-import { initBlockchain } from "@/lib/blockchain";
-import { FungibleToken } from "@silvana-one/token";
-import { Mina, PublicKey, TokenId, fetchAccount } from "o1js";
-import { TokenInfo, DeployedTokenInfo } from "./token";
-import { getTokenState } from "./state";
-import { algoliaWriteToken } from "@/lib/algolia";
+import "server-only";
+import { algoliaGetToken, algoliaWriteToken } from "@/lib/algolia";
+import { arweaveUrl, normalizeArweaveUrl } from "@/lib/arweave-url";
 import { getChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
-const chainId = getChain();
+import { isMetadataReceipt } from "@/lib/metadata-receipt";
+import { log as logtail } from "@/lib/server-log";
+import { pickTokenInfo } from "./info";
+import { readTokenState } from "./state";
+import type { DeployedTokenInfo } from "./token";
+
+const chain = getChain();
 const log = logtail.with({
-  chainId,
+  chain,
   service: "verify",
 });
 
-export async function verifyFungibleTokenState(params: {
-  tokenContractAddress: string;
-  adminContractAddress: string;
-  adminAddress: string;
-  info: TokenInfo;
-  created: number;
-  updated: number;
-  tokenId: string;
-  rating: number;
-  status: string;
+/**
+ * Adds a token to the search after its deployment. Everything comes from the
+ * blockchain except the metadata: they must be exactly what this site has
+ * pinned at the address that is written in the token contract.
+ * Returns false while the contracts are not on the blockchain yet.
+ */
+export async function registerToken(params: {
+  tokenAddress: string;
+  hash: string;
+  metadata: string;
+  receipt: string;
 }): Promise<boolean> {
-  const {
-    tokenContractAddress,
-    adminContractAddress,
-    adminAddress,
-    info,
-    created,
-    updated,
-    tokenId,
-    rating,
-    status,
-  } = params;
+  const { tokenAddress, hash, metadata, receipt } = params;
   try {
-    await initBlockchain();
-    const tokenContractPublicKey = PublicKey.fromBase58(tokenContractAddress);
-    const adminContractPublicKey = PublicKey.fromBase58(adminContractAddress);
-    const adminPublicKey = PublicKey.fromBase58(adminAddress);
-    const tokenContract = new FungibleToken(tokenContractPublicKey);
-    const tokenIdCheck = tokenContract.deriveTokenId();
-    if (TokenId.toBase58(tokenIdCheck) !== tokenId) {
-      log.error("verifyFungibleTokenState: Token ID does not match", {
-        tokenIdCheck: TokenId.toBase58(tokenIdCheck),
-        tokenId,
+    if (!isMetadataReceipt(receipt, hash, metadata)) {
+      log.error("registerToken: wrong receipt of the metadata", {
+        tokenAddress,
       });
       return false;
     }
-    await fetchMinaAccount({ publicKey: tokenContractPublicKey, force: false });
-    await fetchMinaAccount({
-      publicKey: tokenContractPublicKey,
-      tokenId,
-      force: false,
-    });
-    await fetchMinaAccount({ publicKey: adminContractPublicKey, force: false });
-    await fetchMinaAccount({ publicKey: adminPublicKey, force: false });
-    if (!Mina.hasAccount(adminPublicKey)) {
-      log.error("verifyFungibleTokenState: Admin account not found");
-      return false;
-    }
-    if (!Mina.hasAccount(adminContractPublicKey)) {
-      log.error("verifyFungibleTokenState: Admin contract account not found", {
-        adminContractAddress,
+    const info = pickTokenInfo(JSON.parse(metadata));
+    const result = await readTokenState({ tokenAddress });
+    if (!result.success) {
+      log.info("registerToken: cannot read the token", {
+        tokenAddress,
+        error: result.error,
       });
       return false;
     }
-    if (!Mina.hasAccount(tokenContractPublicKey)) {
-      log.error("verifyFungibleTokenState: Token contract account not found", {
-        tokenContractAddress,
+    const { tokenState } = result;
+    if (normalizeArweaveUrl(tokenState.uri) !== arweaveUrl(hash)) {
+      log.error("registerToken: the token has other metadata", {
+        tokenAddress,
+        uri: tokenState.uri,
+        hash,
       });
       return false;
     }
-    if (!Mina.hasAccount(tokenContractPublicKey, tokenIdCheck)) {
-      log.error(
-        "verifyFungibleTokenState: Token contract totalSupply account not found",
-        {
-          tokenContractAddress,
-        }
-      );
-      return false;
-    }
-    const adminContractAccount = tokenContract.admin.get();
-    if (adminContractAccount.toBase58() !== adminContractAddress) {
-      log.error(
-        "verifyFungibleTokenState: Admin contract address does not match",
-        {
-          adminContractAddress,
-          adminContractAccount: adminContractAccount.toBase58(),
-        }
-      );
-      return false;
-    }
-    const adminContract = Mina.getAccount(adminContractPublicKey);
-    const adminAddressCheck0 = adminContract.zkapp?.appState[0];
-    const adminAddressCheck1 = adminContract.zkapp?.appState[1];
-    if (adminAddressCheck0 === undefined || adminAddressCheck1 === undefined) {
-      log.error(
-        "verifyFungibleTokenState: Cannot fetch admin address from admin contract",
-        {
-          adminContractAddress,
-          adminContractPublicKey: adminContractPublicKey.toBase58(),
-        }
-      );
-      return false;
-    }
-    const adminAddressCheck = PublicKey.fromFields([
-      adminAddressCheck0,
-      adminAddressCheck1,
-    ]);
-    if (adminAddressCheck.toBase58() !== adminAddress) {
-      log.error("verifyFungibleTokenState: Admin address does not match", {
-        adminAddressCheck: adminAddressCheck.toBase58(),
-        adminAddress: adminAddress,
-      });
-      return false;
-    }
-    const tokenState = await getTokenState({
-      tokenAddress: tokenContractPublicKey.toBase58(),
-    });
-    if (!tokenState.success) {
-      log.error("verifyFungibleTokenState: getTokenState failed", {
-        tokenState,
-      });
-      return false;
-    }
-
-    const deployedTokenInfo: DeployedTokenInfo = {
+    // an entry that exists keeps its date, rating and status
+    const existing = await algoliaGetToken({ tokenAddress });
+    const now = Date.now();
+    const token: DeployedTokenInfo = {
       ...info,
-      ...tokenState.tokenState,
-      created,
-      updated,
-      chain: chainId,
-      rating,
-      status,
+      ...tokenState,
+      symbol: tokenState.tokenSymbol,
+      name: info?.name ?? tokenState.tokenSymbol,
+      created: existing?.created ?? now,
+      updated: now,
+      chain,
+      rating: existing?.rating ?? 100,
+      status: existing?.status ?? "created",
     };
-
-    const writeResult = await algoliaWriteToken({
-      tokenAddress: tokenContractPublicKey.toBase58(),
-      info: deployedTokenInfo,
-    });
-    if (!writeResult) {
-      log.error("verifyFungibleTokenState: algoliaWriteToken failed", {
-        tokenAddress: tokenContractPublicKey.toBase58(),
-        info,
-      });
-    }
+    if (!(await algoliaWriteToken({ tokenAddress, info: token })))
+      log.error("registerToken: cannot write to the search", { tokenAddress });
     return true;
   } catch (error) {
-    log.error("verifyFungibleTokenState: catch", { error });
+    log.error("registerToken: catch", { error, tokenAddress });
     return false;
   }
 }
-
-// export async function getTokenBalance(params: {
-//   tokenContractAddress: string;
-//   address: string;
-// }): Promise<{ success: boolean; balance?: number; error?: string }> {
-//   const { tokenContractAddress, address } = params;
-//   try {
-//     await initBlockchain();
-//     const tokenContractPublicKey = PublicKey.fromBase58(tokenContractAddress);
-//     const publicKey = PublicKey.fromBase58(address);
-//     const tokenContract = new FungibleToken(tokenContractPublicKey);
-//     const tokenId = tokenContract.deriveTokenId();
-//     try {
-//       await fetchAccount({
-//         publicKey,
-//         tokenId,
-//       });
-//     } catch (error) {
-//       console.error("getTokenBalance: fetchAccount failed", {
-//         error,
-//         tokenContractAddress,
-//         address,
-//         tokenId: TokenId.toBase58(tokenId),
-//       });
-//       return { success: false, error: "getTokenBalance: fetchAccount failed" };
-//     }
-//     if (!Mina.hasAccount(tokenContractPublicKey, tokenId)) {
-//       console.error("getTokenBalance: Token contract user account not found", {
-//         tokenContractAddress,
-//         address,
-//         tokenId: TokenId.toBase58(tokenId),
-//       });
-//       return {
-//         success: false,
-//         error: "getTokenBalance: Token contract user account not found",
-//       };
-//     }
-//     const balance = Number(
-//       Mina.getAccount(publicKey, tokenId).balance.toBigInt()
-//     );
-//     return { success: true, balance };
-//   } catch (error: any) {
-//     console.error("getTokenBalance: catch", error, {
-//       tokenContractAddress,
-//       address,
-//     });
-//     return { success: false, error: error?.message ?? "cannot fetch balance" };
-//   }
-// }

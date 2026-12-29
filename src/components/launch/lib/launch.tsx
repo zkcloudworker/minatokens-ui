@@ -2,7 +2,8 @@
 
 import confetti from "canvas-confetti";
 import { LaunchTokenData, MintAddressVerified } from "@/tokens/lib/token";
-import { checkMintData } from "@/lib/address";
+import { pinImage, pinTokenMetadata } from "@/actions/content";
+import { checkMintData, getAccountNonce } from "@/actions/info";
 import {
   explorerAccountUrl,
   explorerTokenUrl,
@@ -10,11 +11,11 @@ import {
   getLaunchpadUrl,
   getPrismaChainName,
 } from "@/lib/chain";
-import { saveMesaPrivateKeysIfEnabled } from "@/lib/mesa/client";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import { getSystemInfo } from "@/lib/system-info";
 import { debug } from "@/lib/debug";
 import { sleep } from "@/lib/sleep";
+import { toUnits } from "@/lib/units";
 import { deployToken } from "./deploy";
 import { apiTokenTransaction } from "./api-transaction";
 import {
@@ -24,8 +25,7 @@ import {
   IsErrorFunction,
   GetMintStatisticsFunction,
 } from "../TimeLine";
-import { pinBase64ImageToArweave, pinStringToArweave } from "@/lib/arweave";
-import { arweaveHashToUrl } from "@/lib/arweave";
+import { arweaveUrl } from "@/lib/arweave-url";
 import { TokenInfo } from "@/tokens/lib/token";
 import {
   messages,
@@ -35,13 +35,10 @@ import {
 } from "./messages";
 import { loadLib } from "./libraries";
 import { waitForArweaveTx } from "./arweave-tx";
-import { getAccountNonce } from "@/lib/nonce";
 import { waitForProveJob, waitForContractVerification } from "./mina-tx";
 import { deployTokenParams } from "@/lib/keys";
 import { log } from "@/lib/log";
 import { TokenMintTransactionParams } from "@silvana-one/api";
-const AURO_TEST = process.env.NEXT_PUBLIC_AURO_TEST === "true";
-const ADMIN_ADDRESS = process.env.NEXT_PUBLIC_ADMIN_PK;
 const chain = getChain();
 const DEBUG = debug();
 
@@ -131,13 +128,6 @@ export async function launchToken(params: {
   const { twitter, telegram, website, discord, instagram, facebook } = links;
   let likes = 0;
   log.error("launchToken: starting", { data });
-
-  if (AURO_TEST) {
-    if (ADMIN_ADDRESS === undefined) {
-      console.error("ADMIN_ADDRESS is not set");
-      return;
-    }
-  }
 
   startProcessUpdateRequests(updateTimeLineItemInternal);
 
@@ -270,7 +260,7 @@ export async function launchToken(params: {
     if (DEBUG) console.log("launchToken: Wallet Info:", walletInfo);
     const systemInfo = await getSystemInfo();
     if (DEBUG) console.log("launchToken: System Info:", systemInfo);
-    const adminPublicKey = AURO_TEST ? ADMIN_ADDRESS : adminAddress;
+    const adminPublicKey = adminAddress;
     if (!adminPublicKey) {
       updateTimelineItem({
         groupId: "verify",
@@ -382,7 +372,8 @@ export async function launchToken(params: {
       groupId: "verify",
       update: messages.o1js,
     });
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const libPromise = loadLib(updateTimelineItem, "verify");
     updateTimelineItem({
       groupId: "verify",
@@ -390,7 +381,6 @@ export async function launchToken(params: {
     });
 
     let imageHash: string | undefined = undefined;
-    let imageExtension: string | undefined = undefined;
     if (image) {
       addLog({
         groupId: "image",
@@ -403,8 +393,8 @@ export async function launchToken(params: {
       });
 
       const base64 = await readFileAsync(image);
-      imageHash = await pinBase64ImageToArweave(base64);
-      imageExtension = image?.name?.split(".")?.pop();
+      const pinned = await pinImage(base64);
+      imageHash = pinned.hash;
       if (imageHash) {
         const imageTxMessage = (
           <>
@@ -445,8 +435,7 @@ export async function launchToken(params: {
           groupId: "image",
           update: {
             lineId: "pinningImage",
-            content:
-              "Failed to upload token image to Arweave permanent storage",
+            content: `Failed to upload token image to Arweave permanent storage: ${pinned.error}`,
             status: "error",
           },
         });
@@ -456,10 +445,7 @@ export async function launchToken(params: {
     }
     if (isError()) return;
 
-    const imageURL = imageHash
-      ? (await arweaveHashToUrl(imageHash)) +
-        (imageExtension ? `/${symbol}.${imageExtension}` : "")
-      : undefined;
+    const imageURL = imageHash ? arweaveUrl(imageHash) : undefined;
     const info: TokenInfo = {
       symbol,
       name,
@@ -492,11 +478,9 @@ export async function launchToken(params: {
       requiredForSuccess: ["pinningMetadata", "arweaveTx", "arweaveIncluded"],
     });
 
-    const metadataHash = await pinStringToArweave(
-      JSON.stringify(info, null, 2)
-    );
+    const metadata = await pinTokenMetadata(JSON.stringify(info));
 
-    if (!metadataHash) {
+    if (!metadata) {
       updateTimelineItem({
         groupId: "metadata",
         update: {
@@ -505,13 +489,13 @@ export async function launchToken(params: {
           status: "error",
         },
       });
-      log.error("launchToken: failed to pin metadata", { metadataHash });
+      log.error("launchToken: failed to pin metadata", { symbol });
       return;
     } else {
       const metadataTxMessage = (
         <>
           <a
-            href={`https://arscan.io/tx/${metadataHash}`}
+            href={`https://arscan.io/tx/${metadata.hash}`}
             className="text-accent hover:underline"
             target="_blank"
             rel="noopener noreferrer"
@@ -543,7 +527,8 @@ export async function launchToken(params: {
       });
     }
     if (isError()) return;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
 
     let waitForArweaveImageTxPromise = undefined;
     if (imageHash) {
@@ -557,14 +542,14 @@ export async function launchToken(params: {
     }
 
     const waitForArweaveMetadataTxPromise = waitForArweaveTx({
-      hash: metadataHash,
+      hash: metadata.hash,
       groupId: "metadata",
       lineId: "arweaveIncluded",
       updateTimelineItem,
       type: "metadata",
     });
 
-    const uri = (await arweaveHashToUrl(metadataHash)) + `/${symbol}.json`;
+    const uri = arweaveUrl(metadata.hash);
     const lib = await libPromise;
 
     const {
@@ -659,50 +644,8 @@ export async function launchToken(params: {
         status: "success",
       },
     });
-
-    // Mesa upgrade: persist the generated contract private keys to the DB so
-    // verification keys can be redeployed after the Mesa upgrade. The JSON backup
-    // above has already downloaded. Fail-closed: if this throws (after retries),
-    // the outer catch halts the launch BEFORE deploy. No-op (and no key leaves
-    // the browser) unless NEXT_PUBLIC_MESA_TESTNET_SAVE_PRIVATE_KEYS is "true".
-    try {
-      const mesaWallet = adminPublicKey ?? address ?? null;
-      const mesaChain = getPrismaChainName();
-      await saveMesaPrivateKeysIfEnabled([
-        {
-          publicKey: tokenPublicKey,
-          privateKey: tokenPrivateKey,
-          walletAddress: mesaWallet,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "client",
-          context: { role: "token", symbol },
-        },
-        {
-          publicKey: adminContractPublicKey,
-          privateKey: adminContractPrivateKey,
-          walletAddress: mesaWallet,
-          operation: "TOKEN_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "client",
-          context: { role: "admin", symbol },
-        },
-      ]);
-    } catch (error) {
-      updateTimelineItem({
-        groupId: "verify",
-        update: {
-          lineId: "privateKeysSaved",
-          content:
-            "Failed to save private keys to the database. Launch aborted — your downloaded JSON backup still has the keys. Please retry.",
-          status: "error",
-        },
-      });
-      throw error;
-    }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     addLog({
       groupId: "deploy",
       status: "waiting",
@@ -755,7 +698,8 @@ export async function launchToken(params: {
       await stopProcessUpdateRequests();
       return;
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const deployJobId = deployResult.jobId;
 
     const txIncluded = await waitForProveJob({
@@ -783,15 +727,14 @@ export async function launchToken(params: {
       log.error("launchToken: transaction not included", { txIncluded });
       return;
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     const contractVerified = await waitForContractVerification({
       tokenAddress: tokenPublicKey,
-      adminContractAddress: adminContractPublicKey,
-      adminAddress: adminPublicKey,
       tokenId,
       groupId: "deploy",
       updateTimelineItem,
-      info,
+      metadata,
     });
     if (!contractVerified) {
       addLog({
@@ -834,7 +777,8 @@ export async function launchToken(params: {
     if (DEBUG) {
       console.log("Minting tokens", mintItems);
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     log.info("launchToken: minting tokens", { mintItems });
     let price = 10000;
 
@@ -845,7 +789,7 @@ export async function launchToken(params: {
         <>
           Minting{" "}
           <a
-            href={`${explorerTokenUrl()}/${tokenId}`}
+            href={`${explorerTokenUrl()}${tokenId}`}
             className="text-accent hover:underline"
             target="_blank"
             rel="noopener noreferrer"
@@ -954,7 +898,7 @@ export async function apiTokenTransaction(params: {
         const mintParams: TokenMintTransactionParams = {
           txType: "token:mint",
           to: item.address,
-          amount: item.amount * 1_000_000_000,
+          amount: toUnits(item.amount, 9),
           tokenAddress: tokenPublicKey,
           sender: adminPublicKey,
           price,
@@ -1006,7 +950,8 @@ export async function apiTokenTransaction(params: {
       while (!showMintStatistics(tokensToMint) && !isError()) {
         await sleep(10000);
       }
-      setLikes((likes += 10));
+      likes += 10;
+      setLikes(likes);
 
       await Promise.all(mintPromises);
       const statistics = getMintStatistics();
@@ -1034,11 +979,14 @@ export async function apiTokenTransaction(params: {
         },
       });
     }
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     if (waitForArweaveImageTxPromise) await waitForArweaveImageTxPromise;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
     await waitForArweaveMetadataTxPromise;
-    setLikes((likes += 10));
+    likes += 10;
+    setLikes(likes);
 
     const duration = 10 * 1000; // 10 seconds
     const end = Date.now() + duration;

@@ -1,17 +1,15 @@
-"use server";
+import "server-only";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { withLogtail, LogtailAPIRequest } from "@logtail/next";
-import {
-  rateLimit,
-  initializeMemoryRateLimiter,
-  initializeRedisRateLimiter,
-} from "../rate-limit";
-import { jwtVerify } from "jose";
-import { Chain } from "@prisma/client";
+import { Logger } from "@logtail/next";
+import { hasPrivateKey } from "@/lib/private-keys";
+import { REDACTED_FIELDS } from "@/lib/server-log";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { rateLimit } from "../rate-limit";
+import { clientIpKey } from "../client-ip";
+import { apiKeyOwner, isRevoked } from "./verify-key";
 import { prisma } from "@/lib/db";
 import {
   TokenTransaction,
-  FaucetResponse,
   TokenState,
   JobId,
   JobResult,
@@ -26,38 +24,25 @@ import { debug } from "../debug";
 import { getChain, getPrismaChainName } from "@/lib/chain";
 
 const DEBUG = debug();
-const { API_SECRET, MINATOKENS_API_KEY, README_API_KEY, README_DOCS_SECRET } =
-  process.env;
+const { API_SECRET, MINATOKENS_API_KEY } = process.env;
 
-initializeMemoryRateLimiter({
-  name: "ipMemory",
-  points: 120,
-  duration: 60,
-});
+const MINUTE = 60;
+const LIMITS = {
+  ipMemory: { name: "ipMemory", points: 120, duration: MINUTE, memoryOnly: true },
+  ipRedis: { name: "ipRedis", points: 120, duration: MINUTE },
+  apiMemory: { name: "apiMemory", points: 120, duration: MINUTE, memoryOnly: true },
+  apiRedis: { name: "apiRedis", points: 120, duration: MINUTE },
+  /** launches of tokens with an image */
+  base64: { name: "base64", points: 20, duration: 24 * 60 * MINUTE },
+};
 
-initializeRedisRateLimiter({
-  name: "ipRedis",
-  points: 120,
-  duration: 60,
-});
+/** Compares two secrets in a time that does not depend on their content. */
+function isSameSecret(a: string, b: string): boolean {
+  const hash = (text: string) => createHash("sha256").update(text).digest();
+  return timingSafeEqual(hash(a), hash(b));
+}
 
-initializeRedisRateLimiter({
-  name: "base64",
-  points: 20,
-  duration: 60 * 60 * 24, // 1 day
-});
-
-initializeMemoryRateLimiter({
-  name: "apiMemory",
-  points: 120,
-  duration: 60,
-});
-
-initializeRedisRateLimiter({
-  name: "apiRedis",
-  points: 120,
-  duration: 60,
-});
+type LoggedApiRequest = NextApiRequest & { log: Logger };
 
 export function apiHandler<T, V>(params: {
   name: ApiName;
@@ -69,7 +54,15 @@ export function apiHandler<T, V>(params: {
   isInternal?: boolean;
   isReadme?: boolean;
 }) {
-  return withLogtail(apiHandlerInternal(params));
+  const handle = apiHandlerInternal(params);
+  return async (req: NextApiRequest, res: NextApiResponse) => {
+    const log = new Logger({ source: "lambda-log", redact: REDACTED_FIELDS });
+    try {
+      await handle(Object.assign(req, { log }), res);
+    } finally {
+      await log.flush();
+    }
+  };
 }
 
 function apiHandlerInternal<T, V>(params: {
@@ -84,7 +77,7 @@ function apiHandlerInternal<T, V>(params: {
 }) {
   const { name, handler, isInternal = false, isReadme = false } = params;
 
-  return async (req: LogtailAPIRequest & { body: T }, res: NextApiResponse) => {
+  return async (req: LoggedApiRequest, res: NextApiResponse) => {
     req.log.info("apiHandler", { name });
     const start = Date.now();
     if (req.method === "OPTIONS") {
@@ -101,74 +94,20 @@ function apiHandlerInternal<T, V>(params: {
       return;
     }
 
-    const ip =
-      req.headers["x-forwarded-for"]?.toString().split(",").shift() ||
-      req.socket.remoteAddress ||
-      "0.0.0.0";
+    const ip = clientIpKey((name) => req.headers[name]?.toString());
+    /** The owner of a verified API key. Only the calls of a known owner are saved. */
+    let userKey: string | undefined;
 
-    if (await rateLimit({ name: "ipMemory", key: ip })) {
-      return await reply(429, { error: "Too many requests" });
-    }
-
-    // if (isReadme) {
-    //   const signature = req.headers["readme-signature"];
-    //   if (!signature || typeof signature !== "string") {
-    //     return reply(401, { error: "Unauthorized" });
-    //   }
-
-    //   const email = req.body.email;
-    //   if (!email || typeof email !== "string") {
-    //     return reply(400, { error: "Email is required" });
-    //   }
-    //   if (await rateLimit({ name: "apiMemory", key: "readme" })) {
-    //     return await reply(429, { error: "Too many requests" });
-    //   }
-    //   if (!README_DOCS_SECRET) {
-    //     console.error("Readme Docs API secret not set");
-    //     return res
-    //       .status(500)
-    //       .json({ error: "Readme Docs API secret not set" });
-    //   }
-    //   try {
-    //     readme.verifyWebhook(req.body, signature, README_DOCS_SECRET);
-    //   } catch (e: any) {
-    //     // Handle invalid requests
-    //     req.log.error("webhook verification failed", e);
-    //     return res.status(401).json({ error: e?.message || "Unauthorized" });
-    //   }
-    //   const { status, json } = await readmeApi({ email });
-    //   return res.status(status).json(json);
-    // }
+    if (await rateLimit(LIMITS.ipMemory, ip))
+      return res.status(429).json({ error: "Too many requests" });
 
     const apiKey = req.headers["x-api-key"];
-    if (!apiKey || typeof apiKey !== "string" || apiKey === "") {
-      return reply(401, { error: "Unauthorized" });
-    }
-    let userKey: string = apiKey;
-    let userName: string | null = null;
-    let userEmail: string | null = null;
+    if (!apiKey || typeof apiKey !== "string")
+      return res.status(401).json({ error: "Unauthorized" });
 
     function getResult(json: any): string | undefined {
-      const result = {
-        txType: (json as any)?.txType,
-        tokenAddress: (json as any)?.tokenAddress,
-        adminContractAddress: (json as any)?.adminContractAddress,
-        symbol: (json as any)?.symbol,
-        tokenSymbol: (json as any)?.tokenSymbol,
-        memo: (json as any)?.memo,
-        hash: (json as any)?.hash,
-        status: (json as any)?.status,
-        jobId: (json as any)?.jobId,
-        jobStatus: (json as any)?.jobStatus,
-        balance: (json as any)?.balance,
-      };
-      const filtered = Object.fromEntries(
-        Object.entries(result).filter(([, value]) => value !== undefined)
-      );
-      console.log("getResult", name, filtered);
-
       switch (name) {
-        case "transaction:proof":
+        case "transaction:proof": {
           const jobResults = json as JobResults;
           if (
             jobResults.success &&
@@ -179,10 +118,9 @@ function apiHandlerInternal<T, V>(params: {
           if (jobResults.jobStatus) return jobResults.jobStatus;
           if (jobResults.success) return jobResults.success.toString();
           return "error";
+        }
         case "transaction:status":
           return (json as TransactionStatus)?.status;
-        case "faucet":
-          return (json as FaucetResponse)?.hash;
         case "transaction:prove":
           return (json as JobId)?.jobId;
         case "token:launch":
@@ -200,29 +138,7 @@ function apiHandlerInternal<T, V>(params: {
 
     async function reply(status: number, json: { error: string } | V) {
       if (status !== 200) req.log.error("api reply", { status, json });
-      if (!isInternal) {
-        // if (!README_API_KEY) {
-        //   req.log.error("README API key not set");
-        // } else if (userKey && userName && userEmail) {
-        //   const log = await readme.log(
-        //     README_API_KEY,
-        //     req,
-        //     res,
-        //     {
-        //       apiKey: userKey,
-        //       label: userName,
-        //       email: userEmail,
-        //     },
-        //     {
-        //       baseLogUrl: "https://docs.minatokens.com",
-        //     }
-        //   );
-
-        //   if (DEBUG) console.log("README log", log);
-        // } else {
-        //   req.log.error("No user info found for API key", { userKey });
-        //   console.error("No user info found for API key", userKey);
-        // }
+      if (userKey && !isInternal) {
         if ((json as any)?.error) {
           if (status === 200)
             req.log.error("api reply", { status, error: (json as any)?.error });
@@ -240,104 +156,89 @@ function apiHandlerInternal<T, V>(params: {
         } catch (e) {
           error = "Unknown error";
         }
-        await prisma.aPIKeyCalls.create({
-          data: {
-            address: userKey,
-            status,
-            chain: getPrismaChainName(),
-            endpoint: name,
-            error,
-            result: getResult(json),
-            responseTimeMs: end - start,
-          },
-        });
+        try {
+          await prisma.aPIKeyCalls.create({
+            data: {
+              address: userKey,
+              status,
+              chain: getPrismaChainName(),
+              endpoint: name,
+              error,
+              result: getResult(json),
+              responseTimeMs: end - start,
+            },
+          });
+        } catch (error) {
+          // the caller must get the answer also when the call cannot be saved
+          req.log.error("Cannot save the API call", { name, status, error });
+        }
       }
       res.status(status).json(json);
     }
 
     try {
-      if (isInternal && apiKey !== MINATOKENS_API_KEY) {
+      let caller: string;
+      if (isInternal) {
         if (!MINATOKENS_API_KEY) {
           console.error("API key not set");
           return await reply(500, { error: "API key not set" });
         }
-        return await reply(401, { error: "Unauthorized" });
-      }
-
-      if (!isInternal) {
-        try {
-          if (!API_SECRET) {
-            console.error("API key not set");
-            return await reply(500, { error: "API key not set" });
-          }
-          const secret = new TextEncoder().encode(API_SECRET);
-          const jwt = await jwtVerify(apiKey, secret);
-          if (DEBUG) console.log("API key verified:", jwt);
-          if (
-            !jwt?.payload?.address ||
-            typeof jwt.payload.address !== "string" ||
-            !jwt.payload.name ||
-            typeof jwt.payload.name !== "string" ||
-            !jwt.payload.email ||
-            typeof jwt.payload.email !== "string"
-          ) {
-            return res.status(401).json({ error: "Unauthorized" });
-          }
-          userKey = jwt.payload.address as string;
-          userName = jwt.payload.name as string;
-          userEmail = jwt.payload.email as string;
-        } catch (error: any) {
-          req.log.error("API key verification failed", { error });
-          return res
-            .status(401)
-            .json({ error: error?.message ?? "Unauthorized" });
+        if (!isSameSecret(apiKey, MINATOKENS_API_KEY))
+          return await reply(401, { error: "Unauthorized" });
+        caller = "internal";
+      } else {
+        if (!API_SECRET) {
+          console.error("API key not set");
+          return await reply(500, { error: "API key not set" });
         }
+        const owner = await apiKeyOwner(apiKey);
+        if (!owner) return await reply(401, { error: "Unauthorized" });
+        userKey = owner.address;
+        caller = owner.address;
       }
 
-      if (await rateLimit({ name: "apiMemory", key: userKey })) {
+      if (await rateLimit(LIMITS.apiMemory, caller)) {
         return await reply(429, { error: "Too many requests" });
       }
-      if (await rateLimit({ name: "ipRedis", key: ip })) {
+      if (await rateLimit(LIMITS.ipRedis, ip)) {
         return await reply(429, { error: "Too many requests" });
       }
-      if (await rateLimit({ name: "apiRedis", key: userKey })) {
+      if (await rateLimit(LIMITS.apiRedis, caller)) {
         return await reply(429, { error: "Too many requests" });
       }
-      if (name === "token:launch" && req.body.uri?.imageBase64) {
-        if (typeof req.body.uri?.imageBase64 !== "string") {
-          req.log.error("Invalid image, should be base64 string", {
-            imageBase64: req.body.uri?.imageBase64,
-          });
+      const params =
+        req.body && typeof req.body === "object" && !Array.isArray(req.body)
+          ? req.body
+          : {};
+      // these requests never need a key, and their values get into logs or the database
+      if (/^(info|cms|activity):/.test(name) && hasPrivateKey(params)) {
+        return await reply(400, {
+          error: "This request must not contain a private key",
+        });
+      }
+      if (name === "token:launch" && params.uri?.imageBase64) {
+        if (typeof params.uri?.imageBase64 !== "string") {
           return await reply(400, {
             error: "Invalid image, should be base64 string",
           });
         }
-        if (req.body.uri.imageBase64.length > 2000000) {
+        if (params.uri.imageBase64.length > 2000000) {
           req.log.error("Image too large", {
-            imageLength: req.body.uri.imageBase64.length,
+            imageLength: params.uri.imageBase64.length,
           });
           return await reply(400, {
             error: "Image too large, the maximum size is 1MB",
           });
         }
-        if (await rateLimit({ name: "apiRedis", key: userKey })) {
-          console.error("Too many launch with image requests", userKey);
-          req.log.error("Too many launch with image requests", { userKey });
+        if (await rateLimit(LIMITS.base64, caller)) {
           return await reply(429, {
             error: "Too many launch with image requests",
           });
         }
       }
 
-      if (!isInternal) {
-        const revokedCheck = await prisma.revokedKeys.findUnique({
-          where: {
-            address: userKey,
-          },
-        });
-        if (revokedCheck) {
-          return await reply(401, { error: "Unauthorized" });
-        }
+      if (userKey && (await isRevoked(userKey))) {
+        return await reply(401, { error: "Unauthorized" });
       }
 
       try {
@@ -345,9 +246,9 @@ function apiHandlerInternal<T, V>(params: {
         if (DEBUG)
           console.log("Rate limiting checked in", checked - start, "ms");
         const { status, json } = await handler({
-          params: req.body,
+          params: params as T,
           name,
-          apiKeyAddress: userKey,
+          apiKeyAddress: caller,
         });
         const handled = Date.now();
         if (DEBUG) console.log("Handler executed in", handled - checked, "ms");

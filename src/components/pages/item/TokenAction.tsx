@@ -11,6 +11,7 @@ import { TransactionTokenState, TokenActionFormData } from "@/context/action";
 import { TimeLine } from "@/components/launch/TimeLine";
 import { tokenAction } from "./lib/action";
 import { debug } from "@/lib/debug";
+import { toChainPrice, toUnits } from "@/lib/units";
 import { useTransactionStore } from "@/context/tx-provider";
 import {
   TokenAirdropTransactionParams,
@@ -25,24 +26,12 @@ import { OrderbookTab } from "./Orderbook";
 
 const DEBUG = debug();
 
-const MINT_TEST = process.env.NEXT_PUBLIC_MINT_TEST === "true";
-const initialAddresses: MintAddress[] = MINT_TEST
-  ? [
-      {
-        amount: 1000,
-        address: "B62qobAYQBkpC8wVnRzydrtCgWdkYTqsfXTcaLdGq1imtqtKgAHN29K",
-      },
-      {
-        amount: 2000,
-        address: "B62qiq7iTTP7Z2KEpQ9eF9UVGLiEKAjBpz1yxyd2MwMrxVwpAMLta2h",
-      },
-    ]
-  : [
-      {
-        amount: "",
-        address: "",
-      },
-    ];
+const initialAddresses: MintAddress[] = [
+  {
+    amount: "",
+    address: "",
+  },
+];
 
 function initialTokenActionData(params: {
   tokenState: TokenState;
@@ -50,21 +39,24 @@ function initialTokenActionData(params: {
   formData: TokenActionFormData;
 }): TokenActionData {
   const { tokenState, tab, formData } = params;
+  const { decimals } = tokenState;
   const txs: TokenActionTransactionParams[] = [];
+  // a row that was added with "Add More" and left empty is not a transaction
+  const rows = formData.addresses.filter(
+    ({ address, amount }) => address !== "" || Number(amount) !== 0
+  );
 
   switch (tab) {
     case "mint":
       txs.push(
-        ...formData.addresses.map(
+        ...rows.map(
           (address) =>
             ({
               tokenAddress: tokenState.tokenAddress,
               sender: tokenState.adminAddress,
               txType: "token:mint",
               to: address.address,
-              amount: Math.round(
-                (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-              ),
+              amount: toUnits(address.amount, decimals),
               price: tokenState.mintPrice
                 ? Math.round(Number(tokenState.mintPrice) * 1_000_000_000)
                 : undefined,
@@ -78,9 +70,7 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:redeem",
-        amount: Math.round(
-          (formData.amount ? Number(formData.amount) : 0) * 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
         price: tokenState.redeemPrice
           ? Math.round(Number(tokenState.redeemPrice) * 1_000_000_000)
           : undefined,
@@ -92,23 +82,19 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:burn",
-        amount: Math.round(
-          (formData.amount ? Number(formData.amount) : 0) * 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
       } as TokenBurnTransactionParams);
       break;
     case "transfer":
       txs.push(
-        ...formData.addresses.map(
+        ...rows.map(
           (address) =>
             ({
               tokenAddress: tokenState.tokenAddress,
               sender: tokenState.adminAddress,
               txType: "token:transfer",
               to: address.address,
-              amount: Math.round(
-                (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-              ),
+              amount: toUnits(address.amount, decimals),
             } as TokenTransferTransactionParams)
         )
       );
@@ -118,11 +104,9 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:airdrop",
-        recipients: formData.addresses.map((address) => ({
+        recipients: rows.map((address) => ({
           address: address.address,
-          amount: Math.round(
-            (address.amount ? Number(address.amount) : 0) * 1_000_000_000
-          ),
+          amount: toUnits(address.amount, decimals),
         })),
       } as TokenAirdropTransactionParams);
       break;
@@ -131,14 +115,8 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:offer:create",
-        amount: Math.round(
-          formData.amount ? Number(formData.amount) * 1_000_000_000 : 0
-        ),
-        price: Math.round(
-          formData.price
-            ? Number(formData.price) * 1_000_000_000
-            : 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
+        price: toChainPrice(formData.price || 1, decimals),
       } as TokenOfferTransactionParams);
       break;
     case "bid":
@@ -146,14 +124,8 @@ function initialTokenActionData(params: {
         tokenAddress: tokenState.tokenAddress,
         sender: tokenState.adminAddress,
         txType: "token:bid:create",
-        amount: Math.round(
-          formData.amount ? Number(formData.amount) * 1_000_000_000 : 0
-        ),
-        price: Math.round(
-          formData.price
-            ? Number(formData.price) * 1_000_000_000
-            : 1_000_000_000
-        ),
+        amount: toUnits(formData.amount, decimals),
+        price: toChainPrice(formData.price || 1, decimals),
       } as TokenBidTransactionParams);
       break;
   }
@@ -190,10 +162,7 @@ export function TokenActionComponent({
     timelineItems: [],
     isProcessing: false,
     formData: {
-      addresses: initialAddresses.slice(
-        0,
-        tab === "mint" || tab === "airdrop" ? 2 : 1
-      ),
+      addresses: initialAddresses,
     },
     statistics: {
       success: 0,
@@ -230,6 +199,9 @@ export function TokenActionComponent({
       tab,
       formData,
     });
+    const [first] = tokenData.txs;
+    if (!first || ("recipients" in first && first.recipients.length === 0))
+      return;
     setTokenData({
       tokenAddress,
       tab,

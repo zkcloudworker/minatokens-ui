@@ -1,6 +1,6 @@
-"use server";
+import "server-only";
 import { Mina, PublicKey, Bool, TokenId, Struct, UInt8 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import {
   TransactionsListRequestParams,
   TransactionsListResponse,
@@ -19,8 +19,9 @@ import {
 } from "@/lib/blockberry-tokens";
 
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
+import { isTokenId } from "@/lib/validate";
 const chain = getChain();
 const log = logtail.with({
   service: "blockberry-api",
@@ -37,7 +38,7 @@ export async function getTransactions(props: {
   const { tokenAddress, address } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (address && !checkAddress(address)) {
       return {
@@ -50,6 +51,13 @@ export async function getTransactions(props: {
       return {
         status: 400,
         json: { error: "Invalid token address" },
+      };
+    }
+
+    if (params.tokenId && !isTokenId(params.tokenId)) {
+      return {
+        status: 400,
+        json: { error: "Invalid tokenId" },
       };
     }
 
@@ -152,7 +160,7 @@ export async function getTokenHolders(props: {
   const { address } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!address || !checkAddress(address)) {
       return {

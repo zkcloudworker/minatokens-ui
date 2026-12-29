@@ -1,9 +1,11 @@
-"use server";
+import "server-only";
+import { withoutPrivateKeys } from "@/lib/private-keys";
 import {
   initBlockchain,
   accountBalanceMina,
   fetchMinaAccount,
-} from "@/lib/blockchain";
+  createTransactionPayloads,
+} from "@silvana-one/mina-utils";
 import { PrivateKey, PublicKey, UInt64, Mina, UInt8 } from "o1js";
 import {
   buildNftCollectionLaunchTransaction,
@@ -18,21 +20,17 @@ import {
   TokenTransaction,
 } from "@silvana-one/api";
 import { ApiName, ApiResponse } from "../api-types";
-import { createTransactionPayloads } from "@silvana-one/mina-utils";
 import { checkAddress, checkPrivateKey } from "../utils/address";
 import { debug } from "@/lib/debug";
-import { getWallet, getChain, convertToPrismaChain } from "@/lib/chain";
-import { getFee } from "@/lib/fee";
+import { getNftWallet, getChain } from "@/lib/chain";
+import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
-import { saveMesaPrivateKeys } from "@/lib/mesa/keys";
-import { MesaKeyPersistenceError } from "@/lib/mesa/retry";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "nft:launch",
   chain: getChain(),
 });
-const WALLET = getWallet();
 const chain = getChain();
 const DEBUG = debug();
 
@@ -47,17 +45,13 @@ export async function launchNftCollection(props: {
   const {
     symbol = "NFT",
     url = chain === "mina:mainnet"
-      ? "https://mainnet.minanft.io"
-      : chain === "mina:testnet"
-      ? "https://testnet.minanft.io"
-      : chain === "mina:devnet"
-      ? "https://devnet.minanft.io"
-      : "https://zeko.minanft.io",
+      ? "https://minanft.io"
+      : "https://devnet.minanft.io",
   } = params;
-  if (DEBUG) console.log("Deploying token", params);
+  if (DEBUG) console.log("Deploying token", withoutPrivateKeys(params));
   console.log("chain", chain);
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     params.symbol = symbol;
     params.url = url;
 
@@ -175,8 +169,8 @@ export async function launchNftCollection(props: {
     // if (DEBUG) console.log("Contract", contractAddress.toBase58());
     // const adminContractPublicKey = adminContractPrivateKey.toPublicKey();
     // if (DEBUG) console.log("Admin Contract", adminContractPublicKey.toBase58());
-    const wallet = PublicKey.fromBase58(WALLET);
-    const fee = params.fee ?? (await getFee({ params: { weight: 6 } }));
+    const wallet = PublicKey.fromBase58(getNftWallet());
+    const fee = params.fee ?? DEFAULT_FEE;
     params.fee = fee;
     params.memo = params.memo
       ? params.memo.substring(0, 30)
@@ -187,7 +181,7 @@ export async function launchNftCollection(props: {
     // const developerAddress = PublicKey.fromBase58(apiKeyAddress);
     await fetchMinaAccount({
       publicKey: sender,
-      force: true,
+      force: false,
     });
 
     if (!Mina.hasAccount(sender)) {
@@ -241,35 +235,6 @@ export async function launchNftCollection(props: {
     params.masterNFT.address = params.collectionAddress;
     params.masterNFT.addressPrivateKey = params.collectionContractPrivateKey;
 
-    // Mesa upgrade: atomically persist the generated contract private keys
-    // (testnet only). Fail-closed — throws on failure, aborting before the tx is
-    // built/signed/returned, so no account is deployed without its key saved.
-    const mesaChain = convertToPrismaChain(chain);
-    if (mesaChain) {
-      await saveMesaPrivateKeys([
-        {
-          publicKey: params.collectionAddress,
-          privateKey: params.collectionContractPrivateKey,
-          walletAddress: params.sender,
-          operation: "NFT_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "api",
-          context: { role: "collection", symbol },
-        },
-        {
-          publicKey: params.adminContractAddress,
-          privateKey: params.adminContractPrivateKey,
-          walletAddress: params.sender,
-          operation: "NFT_LAUNCH",
-          accountType: "MAIN",
-          chain: mesaChain,
-          source: "api",
-          context: { role: "admin", symbol },
-        },
-      ]);
-    }
-
     console.log("nonce:", params.nonce);
     const {
       tx,
@@ -282,7 +247,7 @@ export async function launchNftCollection(props: {
     } = await buildNftCollectionLaunchTransaction({
       chain,
       args: params,
-      provingKey: WALLET,
+      provingKey: wallet.toBase58(),
       provingFee: LAUNCH_FEE,
     });
 
@@ -318,13 +283,6 @@ export async function launchNftCollection(props: {
       } satisfies NftTransaction,
     };
   } catch (error) {
-    if (error instanceof MesaKeyPersistenceError) {
-      log.error("launchNftCollection: key persistence failed", { error });
-      return {
-        status: 503,
-        json: { error: "Could not persist deployment key — please retry" },
-      };
-    }
     log.error("deployToken catch", { error });
     return {
       status: 500,

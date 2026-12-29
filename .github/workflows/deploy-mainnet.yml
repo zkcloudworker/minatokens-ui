@@ -1,0 +1,45 @@
+# A push to `mainnet` deploys minatokens.com. Setup: docs/deploy.md
+name: Deploy mainnet
+
+on:
+  push:
+    branches: [mainnet]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-mainnet
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: [ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install the pinned Vercel CLI
+        run: npm ci --ignore-scripts --prefix ci/vercel
+
+      - uses: vercel/authenticate-cli-action@1d60c0e74a487523ecfe0345df7d8045e187d70a # v1.0.0
+        with:
+          team: team_8n9XwDoy38DVVqCzatAJjK2A # not a secret
+
+      - name: Deploy to minatokens.com
+        run: ci/vercel/node_modules/.bin/vercel deploy --prod --project minatokens-ui-mainnet

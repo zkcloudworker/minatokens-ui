@@ -1,6 +1,7 @@
-"use server";
-import { Mina, PublicKey, Bool, TokenId, Struct, UInt8 } from "o1js";
-import { initBlockchain, fetchMinaAccount } from "@/lib/blockchain";
+import "server-only";
+import { assertContractState, tokenVerificationKeys } from "@silvana-one/abi";
+import { type Field, Mina, PublicKey, TokenId } from "o1js";
+import { initBlockchain, fetchMinaAccount } from "@silvana-one/mina-utils";
 import {
   TokenState,
   TokenInfoRequestParams,
@@ -16,10 +17,7 @@ import {
 } from "@silvana-one/token";
 import { checkAddress } from "../utils/address";
 import { getAccountNonce } from "@/lib/nonce";
-import {
-  updateTokenInfo,
-  getTokenState as getTokenStateInternal,
-} from "@/tokens/lib/state";
+import { getTokenState as getTokenStateInternal } from "@/tokens/lib/state";
 import {
   OfferInfo,
   writeOffer,
@@ -27,9 +25,10 @@ import {
   BidInfo,
   writeBid,
   getBid,
+  getNewOrders,
 } from "../../trade";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
 const chain = getChain();
 const log = logtail.with({
@@ -37,11 +36,6 @@ const log = logtail.with({
   chain,
 });
 const DEBUG = debug();
-
-export async function formatBalance(num: number): Promise<string> {
-  const fixed = num.toFixed(2);
-  return fixed.endsWith(".00") ? fixed.slice(0, -3) : fixed;
-}
 
 function formatBalanceInternal(num: number): string {
   const fixed = num.toFixed(2);
@@ -57,7 +51,7 @@ export async function balance(props: {
   const { tokenAddress, address } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!address || !checkAddress(address)) {
       return {
@@ -237,7 +231,7 @@ export async function getBalances({
 
       account.tokenBalanceString = `Balance of ${account.address}: ${
         newTB ? formatBalanceInternal(newTB / 1_000_000_000) : 0
-      } TEST ${
+      } tokens ${
         account.tokenBalanceDiff
           ? "(" +
             (account.tokenBalanceDiff >= 0 ? "+" : "") +
@@ -249,7 +243,6 @@ export async function getBalances({
       account.tokenBalance = newTB;
     }
   }
-  console.log("getBalances accounts", accounts);
   return accounts;
 }
 
@@ -264,13 +257,12 @@ export interface BidInfoRequest {
 }
 
 export async function offerInfo(
-  params: OfferInfoRequest,
-  apiKeyAddress: string
+  params: OfferInfoRequest
 ): Promise<ApiResponse<OfferInfo>> {
   const { tokenAddress, offerAddress } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!offerAddress || !checkAddress(offerAddress)) {
       return {
@@ -301,7 +293,7 @@ export async function offerInfo(
         offerInfo?.createdAt &&
         offerInfo.createdAt.getTime() < Date.now() - 1000 * 60 * 60 * 3
       ) {
-        writeOffer({
+        await writeOffer({
           tokenAddress,
           offerAddress,
           amount: 0,
@@ -315,6 +307,11 @@ export async function offerInfo(
         json: { error: "Offer account not found" },
       };
     }
+    if (!isTradeContract("FungibleTokenOfferContract", offerPublicKey, tokenId))
+      return {
+        status: 400,
+        json: { error: "This is not an offer contract" },
+      };
     const offer = new FungibleTokenOfferContract(offerPublicKey, tokenId);
     const price = Number(offer.price.get().toBigInt());
     const amount = Number(
@@ -328,7 +325,7 @@ export async function offerInfo(
       price !== Number(offerInfo?.price) ||
       ownerAddress !== offerInfo?.ownerAddress
     ) {
-      writeOffer({
+      await writeOffer({
         tokenAddress,
         offerAddress,
         amount,
@@ -357,13 +354,12 @@ export async function offerInfo(
 }
 
 export async function bidInfo(
-  params: BidInfoRequest,
-  apiKeyAddress: string
+  params: BidInfoRequest
 ): Promise<ApiResponse<BidInfo>> {
   const { tokenAddress, bidAddress } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!bidAddress || !checkAddress(bidAddress)) {
       return {
@@ -393,7 +389,7 @@ export async function bidInfo(
         bidInfo?.createdAt &&
         bidInfo.createdAt.getTime() < Date.now() - 1000 * 60 * 60 * 3
       ) {
-        writeBid({
+        await writeBid({
           tokenAddress,
           bidAddress,
           amount: 0,
@@ -406,7 +402,17 @@ export async function bidInfo(
         json: { error: "Bid account not found" },
       };
     }
+    if (!isTradeContract("FungibleTokenBidContract", bidPublicKey))
+      return {
+        status: 400,
+        json: { error: "This is not a bid contract" },
+      };
     const bid = new FungibleTokenBidContract(bidPublicKey);
+    if (bid.token.get().toBase58() !== tokenAddress)
+      return {
+        status: 400,
+        json: { error: "This bid is for another token" },
+      };
     const price = Number(bid.price.get().toBigInt());
     const amount = Number(Mina.getAccount(bidPublicKey).balance.toBigInt());
     const ownerAddress = bid.buyer.get().toBase58();
@@ -417,7 +423,7 @@ export async function bidInfo(
       price !== Number(bidInfo?.price) ||
       ownerAddress !== bidInfo?.ownerAddress
     ) {
-      writeBid({
+      await writeBid({
         tokenAddress,
         bidAddress,
         amount,
@@ -445,19 +451,27 @@ export async function bidInfo(
   }
 }
 
-class FungibleTokenState extends Struct({
-  decimals: UInt8,
-  admin: PublicKey,
-  paused: Bool,
-}) {}
+/** Everybody can write any state, so only accounts with the code of our contracts are orders. */
+function isTradeContract(
+  name: "FungibleTokenOfferContract" | "FungibleTokenBidContract",
+  address: PublicKey,
+  tokenId?: Field
+): boolean {
+  const { vk } =
+    tokenVerificationKeys[chain === "mina:mainnet" ? "mainnet" : "devnet"];
+  const { zkapp } = Mina.getAccount(address, tokenId);
+  if (zkapp?.verificationKey?.hash.toJSON() !== vk[name].hash) return false;
+  assertContractState(name, zkapp.appState);
+  return true;
+}
 
-const FungibleTokenStateSize = FungibleTokenState.sizeInFields();
-
-class FungibleTokenAdminState extends Struct({
-  adminPublicKey: PublicKey,
-}) {}
-
-const FungibleTokenAdminStateSize = FungibleTokenAdminState.sizeInFields();
+/** Reads the new offers and bids of the token from the blockchain. */
+export async function refreshNewOrders(tokenAddress: string): Promise<void> {
+  const { offers, bids } = await getNewOrders(tokenAddress);
+  for (const { offerAddress } of offers)
+    await offerInfo({ tokenAddress, offerAddress });
+  for (const { bidAddress } of bids) await bidInfo({ tokenAddress, bidAddress });
+}
 
 export async function getTokenState(props: {
   params: TokenInfoRequestParams;
@@ -467,187 +481,17 @@ export async function getTokenState(props: {
   const { params, name, apiKeyAddress } = props;
   const { tokenAddress } = params;
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
     if (!checkAddress(tokenAddress)) {
       return {
         status: 400,
         json: { error: "Invalid token address" },
       };
     }
-    const tokenContractPublicKey = PublicKey.fromBase58(tokenAddress);
     const result = await getTokenStateInternal({
       tokenAddress,
     });
 
-    // await fetchMinaAccount({ publicKey: tokenContractPublicKey, force: false });
-    // if (!Mina.hasAccount(tokenContractPublicKey)) {
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token contract account not found" },
-    //   };
-    // }
-    // const tokenId = TokenId.derive(tokenContractPublicKey);
-    // await fetchMinaAccount({
-    //   publicKey: tokenContractPublicKey,
-    //   tokenId,
-    //   force: false,
-    // });
-    // if (!Mina.hasAccount(tokenContractPublicKey, tokenId)) {
-    //   console.error(
-    //     "getTokenState: Token contract totalSupply account not found",
-    //     {
-    //       tokenAddress,
-    //     }
-    //   );
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token contract totalSupply account not found" },
-    //   };
-    // }
-    // const account = Mina.getAccount(tokenContractPublicKey);
-    // if (account.zkapp?.appState === undefined) {
-    //   console.error("getTokenState: Token contract state not found", {
-    //     tokenAddress,
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token contract state not found" },
-    //   };
-    // }
-    // const state = FungibleTokenState.fromFields(
-    //   account.zkapp?.appState.slice(0, FungibleTokenStateSize)
-    // );
-    // const adminContractPublicKey = state.admin;
-    // const decimals = state.decimals.toNumber();
-    // const isPaused = state.paused.toBoolean();
-    // const totalSupply =
-    //   Number(Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt()) /
-    //   1_000_000_000;
-    // const tokenSymbol = account.tokenSymbol;
-    // const uri = account.zkapp?.zkappUri;
-
-    // if (uri === undefined) {
-    //   console.error("getTokenState: Token uri not found", {
-    //     tokenAddress,
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token uri not found" },
-    //   };
-    // }
-    // const verificationKeyHash = account.zkapp?.verificationKey?.hash.toJSON();
-    // if (verificationKeyHash === undefined) {
-    //   console.error("getTokenState: Token verification key hash not found", {
-    //     tokenAddress,
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token verification key hash not found" },
-    //   };
-    // }
-    // const versionData = account.zkapp?.zkappVersion;
-    // if (versionData === undefined) {
-    //   console.error("getTokenState: Token contract version not found", {
-    //     tokenAddress,
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Token contract version not found" },
-    //   };
-    // }
-    // const version = Number(versionData.toBigint());
-
-    // await fetchMinaAccount({ publicKey: adminContractPublicKey, force: false });
-    // if (!Mina.hasAccount(adminContractPublicKey)) {
-    //   console.error("getTokenState: Admin contract account not found", {
-    //     tokenAddress,
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Admin contract account not found" },
-    //   };
-    // }
-
-    // const adminContract = Mina.getAccount(adminContractPublicKey);
-    // const adminTokenSymbol = adminContract.tokenSymbol;
-    // const adminUri = adminContract.zkapp?.zkappUri;
-
-    // const adminVerificationKeyHash =
-    //   adminContract.zkapp?.verificationKey?.hash.toJSON();
-    // if (adminVerificationKeyHash === undefined) {
-    //   console.error(
-    //     "getTokenState: Admin contract verification key hash not found",
-    //     {
-    //       adminContractPublicKey: adminContractPublicKey.toBase58(),
-    //     }
-    //   );
-    //   return {
-    //     status: 400,
-    //     json: { error: "Admin contract verification key hash not found" },
-    //   };
-    // }
-    // const adminVersionData = adminContract.zkapp?.zkappVersion;
-    // if (adminVersionData === undefined) {
-    //   console.error("getTokenState: Admin contract version not found", {
-    //     adminContractPublicKey: adminContractPublicKey.toBase58(),
-    //   });
-    //   return {
-    //     status: 400,
-    //     json: { error: "Admin contract version not found" },
-    //   };
-    // }
-    // const adminVersion = Number(adminVersionData.toBigint());
-    // const adminAddress0 = adminContract.zkapp?.appState[0];
-    // const adminAddress1 = adminContract.zkapp?.appState[1];
-    // if (adminAddress0 === undefined || adminAddress1 === undefined) {
-    //   console.error("Cannot fetch admin address from admin contract");
-    //   return {
-    //     status: 400,
-    //     json: { error: "Cannot fetch admin address from admin contract" },
-    //   };
-    // }
-    // const adminAddress = PublicKey.fromFields([adminAddress0, adminAddress1]);
-    // let adminTokenBalance = 0;
-    // try {
-    //   await fetchMinaAccount({
-    //     publicKey: adminAddress,
-    //     tokenId,
-    //     force: false,
-    //   });
-    //   adminTokenBalance = Number(
-    //     Mina.getBalance(adminAddress, tokenId).toBigInt()
-    //   );
-    // } catch (error) {}
-
-    // const tokenState: TokenState = {
-    //   tokenAddress: tokenContractPublicKey.toBase58(),
-    //   tokenId: TokenId.toBase58(tokenId),
-    //   adminContractAddress: adminContractPublicKey.toBase58(),
-    //   adminAddress: adminAddress.toBase58(),
-    //   adminTokenBalance,
-    //   totalSupply,
-    //   isPaused,
-    //   decimals,
-    //   tokenSymbol,
-    //   verificationKeyHash,
-    //   uri,
-    //   version,
-    //   adminTokenSymbol,
-    //   adminUri: adminUri ?? "",
-    //   adminVerificationKeyHash,
-    //   adminVersion,
-    // };
-
-    // const updated = await updateTokenInfo({
-    //   tokenAddress,
-    //   tokenState,
-    // });
-    // if (updated) {
-    //   console.log("getTokenState: Updated token info", {
-    //     tokenAddress,
-    //     symbol: tokenState.tokenSymbol,
-    //   });
-    // }
     if (result.success) {
       return {
         status: 200,

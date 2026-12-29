@@ -49,7 +49,7 @@ export async function connectWallet(
       (window as any).mina?.requestAccounts !== undefined &&
       (window as any).mina?.switchChain !== undefined
     ) {
-      let account;
+      let account: any;
       try {
         account = await (window as any).mina.requestAccounts();
       } catch (error: any) {
@@ -81,7 +81,7 @@ export async function connectWallet(
       }
       if (DEBUG) console.log("connectWallet network", network);
       if (network?.networkID !== chainId) {
-        let switchNetwork;
+        let switchNetwork: any;
         try {
           switchNetwork = await (window as any).mina.switchChain({
             networkID: chainId,

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 import { prisma } from "@/lib/db";
 
 const LIMIT = 500; // 500 MINA

@@ -1,11 +1,11 @@
-"use server";
-import { initBlockchain } from "@/lib/blockchain";
+import "server-only";
+import { initBlockchain } from "@silvana-one/mina-utils";
 import { ContractInfoRequest, ContractInfo } from "@silvana-one/api";
 import { getContractInfo } from "@silvana-one/abi";
 import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress } from "../utils/address";
 import { getChain } from "@/lib/chain";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 const log = logtail.with({
   service: "contract",
   chain: getChain(),
@@ -21,7 +21,7 @@ export async function contract(props: {
   const { address, tokenId } = params;
 
   try {
-    await initBlockchain();
+    await initBlockchain({ chain });
 
     if (!address || !checkAddress(address)) {
       return {

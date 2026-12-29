@@ -1,25 +1,30 @@
-"use server";
+import "server-only";
 import { ApiName, ApiResponse } from "./api-types";
-import { APIKey } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { SignJWT } from "jose";
-import formData from "form-data";
 import { checkAddress } from "./utils/address";
 import { getBlockberryScamInfo } from "../blockberry-tokens";
-import { log as logtail } from "@logtail/next";
+import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
+import { type MailResult, mailSite, sendMail } from "@/lib/mail/send";
+import {
+  apiKeyMail,
+  keyExistsMail,
+  subscriptionMail,
+} from "@/lib/mail/templates";
+import { unsubscribeUrl } from "@/lib/mail/unsubscribe";
+import { rateLimit } from "@/lib/rate-limit";
+import { notifySlack } from "@/lib/slack";
 const chain = getChain();
 const log = logtail.with({
   service: "api",
   function: "key",
   chain,
 });
-const {
-  MAILGUN_API_ENDPOINT,
-  MAILGUN_API_SEND_KEY,
-  SLACK_WEBHOOK_URL,
-  API_SECRET,
-} = process.env;
+
+const DAY = 24 * 60 * 60;
+/** Mailgun sends a limited number of e-mails a day. The news must leave enough of them for the API keys. */
+const NEWS_MAILS = { name: "news-mails", points: 50, duration: DAY };
 
 export interface KeyParams {
   address: string;
@@ -34,22 +39,31 @@ export interface KeyResponse {
   sent: boolean;
 }
 
+/** What Slack shows about a request. */
+function requestFacts(params: KeyParams): Record<string, string | undefined> {
+  const { address, email, name, discord, features, chains } = params;
+  return {
+    Name: name,
+    Address: address,
+    Email: email,
+    Discord: discord,
+    "Features requested": features,
+    "Chains requested": chains?.join(", "),
+  };
+}
+
+const mailStatus = (result: MailResult) =>
+  result.sent ? "sent" : `NOT sent. ${result.problem}`;
+
 export async function generateApiKey(props: {
   params: Record<string, any>;
   name: ApiName;
   apiKeyAddress: string;
 }): Promise<ApiResponse<KeyResponse>> {
-  console.log("Generating API key", props);
   const params = parseFormData(props.params);
-  console.log("Parsed form data", params);
   const { address, email, name, discord } = params;
   try {
-    if (
-      !API_SECRET ||
-      !MAILGUN_API_ENDPOINT ||
-      !MAILGUN_API_SEND_KEY ||
-      !SLACK_WEBHOOK_URL
-    ) {
+    if (!process.env.API_SECRET) {
       return {
         status: 500,
         json: { error: "Internal server error (env not set)" },
@@ -74,67 +88,49 @@ export async function generateApiKey(props: {
       };
     }
 
-    if (!email) {
-      return {
-        status: 400,
-        json: { error: "Missing email" },
-      };
-    }
+    const refuse = async (
+      reason: string,
+      error: string
+    ): Promise<ApiResponse<KeyResponse>> => {
+      await notifySlack(`API key refused for ${name}`, {
+        Reason: reason,
+        ...requestFacts(params),
+      });
+      return { status: 400, json: { error } };
+    };
 
     const addressBlacklist = await prisma.addressBlacklist.findUnique({
       where: { address },
     });
-    if (addressBlacklist) {
-      await sendSlackNotification(
-        generateBlackListMessage(params, "address", address)
-      );
-      return {
-        status: 400,
-        json: { error: "Address is blacklisted" },
-      };
-    }
-    const emailBlacklist = await prisma.emailBlacklist.findUnique({
-      where: { email },
-    });
-    if (emailBlacklist) {
-      await sendSlackNotification(
-        generateBlackListMessage(params, "email", email)
-      );
-      return {
-        status: 400,
-        json: { error: "Email is blacklisted" },
-      };
-    }
+    if (addressBlacklist)
+      return refuse("the address is blacklisted", "Address is blacklisted");
+    if (await isEmailBlacklisted(email))
+      return refuse("the email is blacklisted", "Email is blacklisted");
     if (discord) {
       const discordBlacklist = await prisma.discordBlacklist.findUnique({
         where: { discord },
       });
-      if (discordBlacklist) {
-        await sendSlackNotification(
-          generateBlackListMessage(params, "discord", discord)
-        );
-        return {
-          status: 400,
-          json: { error: "Discord is blacklisted" },
-        };
-      }
+      if (discordBlacklist)
+        return refuse("the discord is blacklisted", "Discord is blacklisted");
     }
     const blockberryScamInfo = await getBlockberryScamInfo({ address });
-    if (blockberryScamInfo && blockberryScamInfo.length > 0) {
-      await sendSlackNotification(
-        generateBlackListMessage(params, "scam address", address)
-      );
-      return {
-        status: 400,
-        json: { error: "Address is a scam" },
-      };
-    }
+    if (blockberryScamInfo && blockberryScamInfo.length > 0)
+      return refuse("Blockberry lists a scam address", "Address is a scam");
+
     const key = await prisma.aPIKey.findUnique({
       where: { address },
     });
-    if (key && key.email !== email) {
-      await sendErrorEmail({ email, address });
-      await sendSlackNotification(generateErrorMessage(params, key));
+    if (key && normalEmail(key.email) !== email) {
+      const mail = await sendMail(
+        email,
+        keyExistsMail({ site: mailSite(), address })
+      );
+      await notifySlack(`API key not created for ${name}, it already exists`, {
+        ...requestFacts(params),
+        "Email of the existing key": key.email,
+        "Discord of the existing key": key.discord ?? undefined,
+        "E-mail about it": mailStatus(mail),
+      });
       return {
         status: 400,
         json: { error: "Key already exists" },
@@ -159,19 +155,7 @@ export async function generateApiKey(props: {
               activated: true,
             },
             {
-              chain: "mina_testnet",
-              activated: true,
-            },
-            {
               chain: "mina_mainnet",
-              activated: false,
-            },
-            {
-              chain: "zeko_devnet",
-              activated: true,
-            },
-            {
-              chain: "zeko_mainnet",
               activated: false,
             },
           ],
@@ -185,9 +169,27 @@ export async function generateApiKey(props: {
         discord,
       },
     });
-    const jwt = await generateJWT({ address, name, email, expiry: "1y" });
-    await sendEmail({ email, jwt });
-    await sendSlackNotification(generateSlackMessage(params));
+    const validUntil = new Date();
+    validUntil.setUTCFullYear(validUntil.getUTCFullYear() + 1);
+    const jwt = await generateJWT({ address, name, email, validUntil });
+    const mail = await sendMail(
+      email,
+      apiKeyMail({ site: mailSite(), name, address, jwt, validUntil })
+    );
+    await notifySlack(
+      mail.sent
+        ? `API key generated for ${name}`
+        : `API key NOT delivered to ${name}`,
+      { ...requestFacts(params), Delivery: mailStatus(mail) }
+    );
+    // The same request works again later, because the address and the email fit
+    if (!mail.sent)
+      return {
+        status: 503,
+        json: {
+          error: "The email with the key could not be sent, try again later",
+        },
+      };
 
     return {
       status: 200,
@@ -207,22 +209,10 @@ export interface SubscriptionResponse {
 }
 
 export async function generateSubscription(
-  email: string
+  address: string
 ): Promise<ApiResponse<SubscriptionResponse>> {
-  console.log("Generating subscription", email);
+  const email = normalEmail(address);
   try {
-    if (
-      !API_SECRET ||
-      !MAILGUN_API_ENDPOINT ||
-      !MAILGUN_API_SEND_KEY ||
-      !SLACK_WEBHOOK_URL
-    ) {
-      return {
-        status: 500,
-        json: { error: "Internal server error (env not set)" },
-      };
-    }
-
     if (!email) {
       return {
         status: 400,
@@ -237,51 +227,53 @@ export async function generateSubscription(
       };
     }
 
-    const emailBlacklist = await prisma.emailBlacklist.findUnique({
-      where: { email },
-    });
-    if (emailBlacklist) {
-      await sendSlackNotification(
-        generateSubscriptionMessage({
-          email,
-          isNew: false,
-          isBlacklisted: true,
-        })
-      );
+    if (await isEmailBlacklisted(email)) {
+      await notifySlack("Subscription refused", {
+        Email: email,
+        Reason: "the email is blacklisted",
+      });
       return {
         status: 400,
         json: { error: "Email is not accepted" },
       };
     }
 
-    const subscription = await prisma.emailSubscriptions.findUnique({
-      where: { email },
+    const similar = await prisma.emailSubscriptions.findMany({
+      where: anyCase(email),
     });
-    await sendSlackNotification(
-      generateSubscriptionMessage({
-        email,
-        isNew: subscription === null,
-        isBlacklisted: false,
-      })
-    );
-
+    const existing = similar.find((row) => normalEmail(row.email) === email);
     await prisma.emailSubscriptions.upsert({
-      where: { email },
-      update: {
-        email,
-      },
-      create: {
-        email,
-      },
+      where: { email: existing?.email ?? email },
+      update: { subscribed: true },
+      create: { email },
     });
-    await sendSubscriptionEmail({ email });
+
+    // The address is saved, so the visitor sees success also without the e-mail.
+    // Only a new address gets one: nobody can fill the mailbox of somebody else.
+    let mail = "none, the address is not new";
+    if (!existing)
+      mail = (await rateLimit(NEWS_MAILS, "everyone"))
+        ? "NOT sent. Too many news e-mails today"
+        : mailStatus(
+            await sendMail(
+              email,
+              subscriptionMail({
+                site: mailSite(),
+                unsubscribeUrl: unsubscribeUrl(email),
+              })
+            )
+          );
+    await notifySlack(
+      `Subscription to MinaTokens news${existing ? " (repeated)" : ""}`,
+      { Email: email, Delivery: mail }
+    );
 
     return {
       status: 200,
       json: { status: "success" },
     };
   } catch (error) {
-    console.error(error);
+    log.error("generateSubscription catch", { error });
     return {
       status: 500,
       json: { error: "Internal server error" },
@@ -289,20 +281,40 @@ export async function generateSubscription(
   }
 }
 
-function validateEmail(email: string): boolean {
-  const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  return regex.test(email);
+/** Alex@Example.com and alex@example.com are the same mailbox. */
+function normalEmail(email: string): string {
+  return typeof email === "string" ? email.toLowerCase() : email;
 }
 
-export async function generateJWT(params: {
+/**
+ * Finds older entries with capital letters too. The database reads "_" and "%"
+ * in the address as placeholders, so the result must be compared again.
+ */
+const anyCase = (email: string) => ({
+  email: { equals: email, mode: "insensitive" as const },
+});
+
+async function isEmailBlacklisted(email: string): Promise<boolean> {
+  const similar = await prisma.emailBlacklist.findMany({
+    where: anyCase(email),
+  });
+  return similar.some((row) => normalEmail(row.email) === email);
+}
+
+function validateEmail(email: unknown): email is string {
+  const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  return typeof email === "string" && email.length <= 255 && regex.test(email);
+}
+
+async function generateJWT(params: {
   address: string;
   name: string;
   email: string;
-  expiry: string;
+  validUntil: Date;
 }): Promise<string> {
-  const { address, name, email, expiry } = params;
+  const { address, name, email, validUntil } = params;
 
-  const secret = new TextEncoder().encode(API_SECRET);
+  const secret = new TextEncoder().encode(process.env.API_SECRET);
 
   const jwt = await new SignJWT({
     address,
@@ -312,250 +324,10 @@ export async function generateJWT(params: {
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuedAt()
     .setIssuer("minatokens.com")
-    .setExpirationTime(expiry)
+    .setExpirationTime(validUntil)
     .sign(secret);
 
   return jwt;
-}
-
-function generateSlackMessage(params: KeyParams): object {
-  const { address, email, name, discord, features, chains } = params;
-  const message = {
-    blocks: [
-      {
-        type: "header",
-        text: {
-          type: "plain_text",
-          text: `API Key generated for ${name}`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Address:* ${address}\n*Email:* ${email}\n*Discord:* ${
-            discord ?? "N/A"
-          }\n${
-            features
-              ? "*Features requested:*\n" + features
-              : "*Features requested:* No"
-          }\n*Chains requested:* ${chains?.join(", ") ?? "N/A"}`,
-        },
-      },
-    ],
-  };
-  return message;
-}
-
-function generateErrorMessage(params: KeyParams, existingKey: APIKey): object {
-  const { address, email, name, discord, features, chains } = params;
-  const message = {
-    blocks: [
-      {
-        type: "header",
-        text: {
-          type: "plain_text",
-          text: `API Key cannot be generated for ${name} as it already exists`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Address:* ${address}\n*Email:* ${email}\n*Discord:* ${
-            discord ?? "N/A"
-          }\n${
-            features
-              ? "*Features requested:*\n" + features
-              : "*Features requested:* No"
-          }\n*Chains requested:* ${chains?.join(", ") ?? "N/A"}`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Existing key:*\n*Email:* ${existingKey.email}\n*Discord:* ${
-            existingKey.discord ?? "N/A"
-          }`,
-        },
-      },
-    ],
-  };
-  return message;
-}
-
-function generateSubscriptionMessage(params: {
-  email: string;
-  isNew: boolean;
-  isBlacklisted: boolean;
-}): object {
-  const { email, isNew, isBlacklisted } = params;
-  const message = {
-    blocks: [
-      {
-        type: "header",
-        text: {
-          type: "plain_text",
-          text: `Subscription to MinaTokens news${isNew ? "" : " (repeated)"}${
-            isBlacklisted ? " (blacklisted)" : ""
-          }`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Email:* ${email}`,
-        },
-      },
-    ],
-  };
-  return message;
-}
-
-function generateBlackListMessage(
-  params: KeyParams,
-  key: string,
-  value: string
-): object {
-  const { address, email, name, discord, features, chains } = params;
-  const message = {
-    blocks: [
-      {
-        type: "header",
-        text: {
-          type: "plain_text",
-          text: `API Key cannot be generated for ${name} as it is blacklisted`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Address:* ${address}\n*Email:* ${email}\n*Discord:* ${
-            discord ?? "N/A"
-          }\n${
-            features
-              ? "*Features requested:*\n" + features
-              : "*Features requested:* No"
-          }\n*Chains requested:* ${chains?.join(", ") ?? "N/A"}`,
-        },
-      },
-      {
-        type: "section",
-        text: {
-          type: "mrkdwn",
-          text: `*Blacklisted:*\n*key:* ${key}\n*value:* ${value}`,
-        },
-      },
-    ],
-  };
-  return message;
-}
-
-async function sendSlackNotification(message: object) {
-  if (!SLACK_WEBHOOK_URL) {
-    throw new Error("SLACK_WEBHOOK_URL not set");
-  }
-  const response = await fetch(SLACK_WEBHOOK_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(message),
-  });
-  if (!response.ok) {
-    console.error(`Failed to send Slack notification: ${response.statusText}`);
-  } else {
-    console.log("Slack notification sent:", await response.text());
-  }
-}
-
-async function sendEmail(params: { email: string; jwt: string }) {
-  if (!MAILGUN_API_ENDPOINT || !MAILGUN_API_SEND_KEY) {
-    throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
-  }
-  const { email, jwt } = params;
-  const form = new formData();
-  form.append("from", "MinaTokens API <api@silvana.one>");
-  form.append("to", email);
-  form.append("subject", "Your MinaTokens API Key");
-  form.append("template", "API key");
-  form.append("h:X-Mailgun-Variables", `{"jwt": "${jwt}"}`);
-
-  const response = await fetch(MAILGUN_API_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(
-        `api:${MAILGUN_API_SEND_KEY}`
-      ).toString("base64")}`,
-      ...form.getHeaders(),
-    },
-    body: Uint8Array.from(form.getBuffer()),
-  });
-  if (!response.ok) {
-    console.error(`Failed to send email: ${response.statusText}`);
-  } else {
-    console.log("Email sent:", await response.text());
-  }
-}
-
-async function sendSubscriptionEmail(params: { email: string }) {
-  if (!MAILGUN_API_ENDPOINT || !MAILGUN_API_SEND_KEY) {
-    throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
-  }
-  const { email } = params;
-  const form = new formData();
-  form.append("from", "MinaTokens <news@silvana.one>");
-  form.append("to", email);
-  form.append("subject", "Thank you for subscribing to MinaTokens news");
-  form.append("template", "subscription");
-
-  const response = await fetch(MAILGUN_API_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(
-        `api:${MAILGUN_API_SEND_KEY}`
-      ).toString("base64")}`,
-      ...form.getHeaders(),
-    },
-    body: Uint8Array.from(form.getBuffer()),
-  });
-  if (!response.ok) {
-    console.error(`Failed to send subscription email: ${response.statusText}`);
-  } else {
-    console.log("Subscription email sent:", await response.text());
-  }
-}
-
-async function sendErrorEmail(params: { email: string; address: string }) {
-  if (!MAILGUN_API_ENDPOINT || !MAILGUN_API_SEND_KEY) {
-    throw new Error("MAILGUN_API_ENDPOINT or MAILGUN_API_SEND_KEY not set");
-  }
-  const { email, address } = params;
-  const form = new formData();
-  form.append("from", "MinaTokens API <api@silvana.one>");
-  form.append("to", email);
-  form.append("subject", "Your MinaTokens API Key cannot be generated");
-  form.append("template", "API key error");
-  form.append("h:X-Mailgun-Variables", `{"address": "${address}"}`);
-
-  const response = await fetch(MAILGUN_API_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(
-        `api:${MAILGUN_API_SEND_KEY}`
-      ).toString("base64")}`,
-      ...form.getHeaders(),
-    },
-    body: Uint8Array.from(form.getBuffer()),
-  });
-  if (!response.ok) {
-    console.error(`Failed to send error email: ${response.statusText}`);
-  } else {
-    console.log("Error email sent:", await response.text());
-  }
 }
 
 /*
@@ -571,7 +343,7 @@ async function sendErrorEmail(params: { email: string; address: string }) {
 function parseFormData(formData: Record<string, any>): KeyParams {
   const params: KeyParams = {
     address: formData["Your MINA address (B62...)"] as string,
-    email: formData["email"] as string,
+    email: normalEmail(formData["email"]),
     name: formData["Your name"] as string,
     discord: formData["Your discord handle"] as string | undefined,
     features: formData[

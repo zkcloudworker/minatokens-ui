@@ -1,47 +1,10 @@
 "use client";
-import { getSystemInfo } from "./system-info";
 import { log as logtail } from "@logtail/next";
-import { getChain, getSiteType } from "./chain";
-import { geo, unavailableCountry, isFetchedFailed } from "./availability";
 import { nanoid } from "nanoid";
+import { getChain } from "./chain";
 
-const id = nanoid();
-const chainId = getChain();
-const siteType = getSiteType();
-//TODO: remove system from the log when the version will be stable
-const system = getSystemInfo();
 export const log = logtail.with({
-  id,
-  chainId,
-  system,
+  id: nanoid(),
+  chainId: getChain(),
   service: "web",
-  siteType,
 });
-
-async function logSystemInfo() {
-  const start = Date.now();
-  let corsStatus = "unknown";
-  try {
-    const response = await fetch(window.location.origin, { method: "HEAD" });
-    corsStatus = response.ok ? "enabled" : "disabled";
-  } catch (error) {
-    corsStatus = "disabled";
-  }
-
-  while (!(geo || isFetchedFailed) && Date.now() - start < 10000) {
-    await sleep(1000);
-  }
-  log.info("new browser session", {
-    corsStatus,
-    geo,
-    unavailableCountry,
-    isFetchedFailed,
-    infoDelay: Date.now() - start,
-    siteType,
-  });
-}
-logSystemInfo();
-
-async function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}

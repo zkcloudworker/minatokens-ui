@@ -30,6 +30,8 @@ function formatBalance(num: number | undefined): string {
 export type Order = {
   address: string;
   price: number;
+  /** The price in nanomina as on chain, it is the price limit of a purchase or a sale */
+  chainPrice: number;
   amount: number;
   type: "bid" | "offer";
 };

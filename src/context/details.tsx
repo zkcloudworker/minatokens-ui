@@ -3,7 +3,7 @@
 import React, { createContext, useReducer, useContext, ReactNode } from "react";
 import { DeployedTokenInfo, TokenState, TokenAction } from "@/tokens/lib/token";
 import { Order } from "@/components/orderbook/OrderBook";
-import {
+import type {
   BlockberryTokenTransaction,
   BlockberryTokenHolder,
 } from "@/lib/blockberry-tokens";

@@ -1,12 +1,13 @@
-"use server";
-import { fetchMinaAccount, initBlockchain } from "@/lib/blockchain";
+import "server-only";
+import { fetchMinaAccount, initBlockchain } from "@silvana-one/mina-utils";
 import {
   FungibleToken,
   FungibleTokenBondingCurveAdmin,
   BondingCurveParams,
 } from "@silvana-one/token";
-import { tokenVerificationKeys } from "@silvana-one/abi";
+import { assertContractState, tokenVerificationKeys } from "@silvana-one/abi";
 import { Mina, PublicKey, Bool, TokenId } from "o1js";
+import { pickTokenInfo } from "./info";
 import { TokenState, DeployedTokenInfo, TokenInfo } from "./token";
 import {
   normalizeArweaveUrl,
@@ -15,18 +16,18 @@ import {
 import { algoliaGetToken, algoliaWriteToken } from "@/lib/algolia";
 import { getChain } from "@/lib/chain";
 import { debug } from "@/lib/debug";
-import { log as logtail } from "@logtail/next";
-const chainId = getChain();
+import { fetchPublicText } from "@/lib/fetch-public";
+import { fromUnits } from "@/lib/units";
+import { log as logtail } from "@/lib/server-log";
+const chain = getChain();
 const log = logtail.with({
-  chainId,
+  chain,
   service: "state",
 });
 const DEBUG = debug();
 
-export async function getTokenState(params: {
-  tokenAddress: string;
-  info?: DeployedTokenInfo;
-}): Promise<
+/** Reads the token from the blockchain and updates the search if something has changed. */
+export async function getTokenState(params: { tokenAddress: string }): Promise<
   | {
       success: true;
       tokenState: TokenState;
@@ -38,9 +39,37 @@ export async function getTokenState(params: {
       error: string;
     }
 > {
-  const { tokenAddress, info } = params;
+  const { tokenAddress } = params;
+  const result = await readTokenState({ tokenAddress });
+  if (!result.success) return result;
   try {
-    await initBlockchain();
+    const { isStateUpdated, info } = await updateTokenInfo({
+      tokenAddress,
+      tokenState: result.tokenState,
+    });
+    return {
+      success: true,
+      tokenState: normalizeTokenInfoUrls(result.tokenState),
+      isStateUpdated,
+      info: normalizeTokenInfoUrls(info),
+    };
+  } catch (error: any) {
+    log.error("getTokenState: catch", { error });
+    return {
+      success: false,
+      error: "getTokenState catch:" + (error?.message ?? String(error)),
+    };
+  }
+}
+
+/** Reads the token from the blockchain. */
+export async function readTokenState(params: { tokenAddress: string }): Promise<
+  | { success: true; tokenState: TokenState }
+  | { success: false; error: string }
+> {
+  const { tokenAddress } = params;
+  try {
+    await initBlockchain({ chain });
     const tokenContractPublicKey = PublicKey.fromBase58(tokenAddress);
     const tokenContract = new FungibleToken(tokenContractPublicKey);
 
@@ -74,10 +103,12 @@ export async function getTokenState(params: {
     const adminContractPublicKey = tokenContract.admin.get();
     const decimals = tokenContract.decimals.get().toNumber();
     const isPaused = (tokenContract.paused.get() as Bool).toBoolean();
-    const totalSupply =
-      Number(Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt()) /
-      1_000_000_000;
+    const totalSupply = fromUnits(
+      Mina.getBalance(tokenContractPublicKey, tokenId).toBigInt(),
+      decimals
+    );
     const account = Mina.getAccount(tokenContractPublicKey);
+    assertContractState("FungibleToken", account.zkapp?.appState);
     const tokenSymbol = account.tokenSymbol;
     const uri = account.zkapp?.zkappUri;
 
@@ -146,7 +177,7 @@ export async function getTokenState(params: {
       };
     }
     const vk =
-      tokenVerificationKeys[chainId === "mina:mainnet" ? "mainnet" : "devnet"]
+      tokenVerificationKeys[chain === "mina:mainnet" ? "mainnet" : "devnet"]
         .vk;
     let adminType = "unknown" as
       | "standard"
@@ -164,6 +195,15 @@ export async function getTokenState(params: {
     ) {
       adminType = "bondingCurve";
     }
+    if (adminType !== "unknown")
+      assertContractState(
+        {
+          standard: "FungibleTokenAdmin",
+          advanced: "FungibleTokenAdvancedAdmin",
+          bondingCurve: "FungibleTokenBondingCurveAdmin",
+        }[adminType],
+        adminContract.zkapp?.appState
+      );
     const prices =
       adminType === "bondingCurve"
         ? await getPrice(adminContractPublicKey)
@@ -226,18 +266,7 @@ export async function getTokenState(params: {
       mintPrice: prices?.mintPrice,
       redeemPrice: prices?.redeemPrice,
     };
-    const { isStateUpdated, info: tokenInfo } = await updateTokenInfo({
-      tokenAddress,
-      tokenState,
-      info,
-    });
-
-    return {
-      success: true,
-      tokenState: normalizeTokenInfoUrls(tokenState),
-      isStateUpdated,
-      info: normalizeTokenInfoUrls(tokenInfo),
-    };
+    return { success: true, tokenState };
   } catch (error: any) {
     log.error("getTokenState: catch", { error });
     return {
@@ -247,20 +276,14 @@ export async function getTokenState(params: {
   }
 }
 
-export async function updateTokenInfo(params: {
+async function updateTokenInfo(params: {
   tokenAddress: string;
   tokenState: TokenState;
-  info?: DeployedTokenInfo;
 }): Promise<{ isStateUpdated: boolean; info: DeployedTokenInfo }> {
-  const { tokenAddress, tokenState, info } = params;
-  let tokenInfo = info;
+  const { tokenAddress, tokenState } = params;
+  let tokenInfo = await algoliaGetToken({ tokenAddress });
   let isStateUpdated = false;
   let needUpdateState = false;
-  if (tokenInfo === undefined) {
-    tokenInfo = await algoliaGetToken({
-      tokenAddress,
-    });
-  }
   if (tokenInfo === undefined) {
     console.log("getTokenState: Token info not found", {
       tokenAddress,
@@ -302,7 +325,7 @@ export async function updateTokenInfo(params: {
     tokenInfo.redeemPrice = tokenState.redeemPrice;
     tokenInfo.updated = Date.now();
     if (!tokenInfo.created) tokenInfo.created = tokenInfo.updated;
-    if (!tokenInfo.chain) tokenInfo.chain = chainId;
+    if (!tokenInfo.chain) tokenInfo.chain = chain;
     if (tokenInfo.rating === undefined) tokenInfo.rating = 100;
     if (tokenInfo.status === undefined) tokenInfo.status = "created";
     console.log("Updating token info", { tokenInfo });
@@ -361,7 +384,7 @@ export interface DeployedTokenInfo extends TokenInfo, TokenState {
   likes?: number;
 }
 */
-export async function restoreDeployedTokenInfo(params: {
+async function restoreDeployedTokenInfo(params: {
   tokenState: TokenState;
 }): Promise<DeployedTokenInfo> {
   const { tokenState } = params;
@@ -373,41 +396,23 @@ export async function restoreDeployedTokenInfo(params: {
   try {
     // Strip the now-broken `/filename.json` suffix before fetching the metadata.
     const uri = normalizeArweaveUrl(tokenState.uri);
-    let json: object | undefined;
+    let json: unknown;
     let isImage = false;
-    if (uri && typeof uri === "string" && uri.startsWith("http")) {
-      const response = await fetch(uri);
-      const contentType = response.headers.get("content-type");
-
-      if (contentType?.includes("application/json")) {
+    if (uri && typeof uri === "string") {
+      const { contentType, text } = await fetchPublicText(uri);
+      if (contentType.startsWith("image/")) isImage = true;
+      else {
         try {
-          json = await response.json();
-        } catch (e) {
-          console.error("restoreDeployedTokenInfo: Cannot parse json", e);
-        }
-      } else if (contentType?.includes("image/")) {
-        isImage = true;
-      } else {
-        try {
-          json = await response.json();
-        } catch (e) {}
-        if (json === undefined) {
-          try {
-            const data = await response.text();
-            // Check if data starts with common image data URI prefixes
-            isImage =
-              data.startsWith("data:image/") ||
-              /^iVBORw0KGgo/.test(data) || // PNG
-              /^\/9j\//.test(data) || // JPG
-              /^R0lGOD/.test(data) || // GIF
-              /^Qk/.test(data); // BMP
-          } catch (e) {}
+          json = JSON.parse(text);
+        } catch {
+          // an image as a data URI or as base64: PNG, JPG, GIF, BMP
+          isImage = /^(data:image\/|iVBORw0KGgo|\/9j\/|R0lGOD|Qk)/.test(text);
         }
       }
       if (isImage) {
         info.image = uri;
       } else if (json) {
-        info = json as TokenInfo;
+        info = { ...info, ...pickTokenInfo(json) };
       }
     }
   } catch (e) {
@@ -420,7 +425,7 @@ export async function restoreDeployedTokenInfo(params: {
     name: info.name ?? tokenState.tokenSymbol,
     created: time,
     updated: time,
-    chain: chainId,
+    chain,
     rating: 100,
   };
   // `...tokenState` carries the raw on-chain uri/adminUri — normalize them too.
