@@ -10,6 +10,7 @@ import { Mina, PublicKey, Bool, TokenId } from "o1js";
 import { pickTokenInfo } from "./info";
 import { TokenState, DeployedTokenInfo, TokenInfo } from "./token";
 import {
+  arweaveRawUrl,
   normalizeArweaveUrl,
   normalizeTokenInfoUrls,
 } from "@/lib/arweave-url";
@@ -399,7 +400,11 @@ async function restoreDeployedTokenInfo(params: {
     let json: unknown;
     let isImage = false;
     if (uri && typeof uri === "string") {
-      const { contentType, text } = await fetchPublicText(uri);
+      let { contentType, text } = await fetchPublicText(uri);
+      const rawUrl = arweaveRawUrl(uri);
+      // Arweave shows a new file as empty for about half an hour. What is read here is saved for good.
+      if (rawUrl && text === "" && !contentType.startsWith("image/"))
+        ({ contentType, text } = await fetchPublicText(rawUrl));
       if (contentType.startsWith("image/")) isImage = true;
       else {
         try {

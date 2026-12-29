@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { canOptimizeImage } from "@/lib/arweave-url";
+import {
+  arweaveRawUrl,
+  canOptimizeImage,
+  tokenImageSources,
+} from "@/lib/arweave-url";
 import { clientIpKey } from "@/lib/client-ip";
 import { imageType } from "@/lib/image-type";
 import { isMetadataReceipt, metadataReceipt } from "@/lib/metadata-receipt";
@@ -262,6 +266,33 @@ describe("addresses of files", () => {
     assert.equal(canOptimizeImage("//example.com/x.png"), false);
     assert.equal(canOptimizeImage("https://example.com/arweave.net/"), false);
     assert.equal(canOptimizeImage("https://arweave.net.example.com/"), false);
+  });
+
+  it("have a second address on Arweave, and a placeholder", () => {
+    const hash = "3uc3ET6bLfivX7Tp_D8AylgKs0fWif3GOzf_0cn3GMw";
+    const raw = `https://arweave.net/raw/${hash}`;
+    for (const url of [
+      `https://arweave.net/${hash}`,
+      `https://arweave.net/${hash}/logo.png`,
+      `https://abc.arweave.net/${hash}`,
+    ]) {
+      assert.equal(arweaveRawUrl(url), raw, url);
+      assert.deepEqual(tokenImageSources(url), [url, raw, "/launchpad.png"]);
+    }
+    assert.equal(canOptimizeImage(raw), true);
+    for (const url of [
+      raw,
+      "https://example.com/x.png",
+      `https://example.com/arweave.net/${hash}`,
+      "/launchpad.png",
+    ])
+      assert.equal(arweaveRawUrl(url), undefined, url);
+    assert.deepEqual(tokenImageSources("https://example.com/x.png"), [
+      "https://example.com/x.png",
+      "/launchpad.png",
+    ]);
+    assert.deepEqual(tokenImageSources(undefined), ["/launchpad.png"]);
+    assert.deepEqual(tokenImageSources(""), ["/launchpad.png"]);
   });
 });
 
