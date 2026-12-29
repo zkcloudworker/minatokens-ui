@@ -30,6 +30,7 @@ import {
 import { debug } from "@/lib/debug";
 import { log as logtail } from "@/lib/server-log";
 import { getChain } from "@/lib/chain";
+import { readContract } from "@/lib/transaction-lock";
 const chain = getChain();
 const log = logtail.with({
   service: "token-info",
@@ -313,11 +314,13 @@ export async function offerInfo(
         json: { error: "This is not an offer contract" },
       };
     const offer = new FungibleTokenOfferContract(offerPublicKey, tokenId);
-    const price = Number(offer.price.get().toBigInt());
-    const amount = Number(
-      Mina.getAccount(offerPublicKey, tokenId).balance.toBigInt()
-    );
-    const ownerAddress = offer.seller.get().toBase58();
+    const { price, amount, ownerAddress } = await readContract(() => ({
+      price: Number(offer.price.get().toBigInt()),
+      amount: Number(
+        Mina.getAccount(offerPublicKey, tokenId).balance.toBigInt()
+      ),
+      ownerAddress: offer.seller.get().toBase58(),
+    }));
 
     if (
       offerInfo === null ||
@@ -408,14 +411,17 @@ export async function bidInfo(
         json: { error: "This is not a bid contract" },
       };
     const bid = new FungibleTokenBidContract(bidPublicKey);
-    if (bid.token.get().toBase58() !== tokenAddress)
+    const { token, price, amount, ownerAddress } = await readContract(() => ({
+      token: bid.token.get().toBase58(),
+      price: Number(bid.price.get().toBigInt()),
+      amount: Number(Mina.getAccount(bidPublicKey).balance.toBigInt()),
+      ownerAddress: bid.buyer.get().toBase58(),
+    }));
+    if (token !== tokenAddress)
       return {
         status: 400,
         json: { error: "This bid is for another token" },
       };
-    const price = Number(bid.price.get().toBigInt());
-    const amount = Number(Mina.getAccount(bidPublicKey).balance.toBigInt());
-    const ownerAddress = bid.buyer.get().toBase58();
 
     if (
       bidInfo === null ||

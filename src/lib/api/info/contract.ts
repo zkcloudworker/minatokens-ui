@@ -6,6 +6,7 @@ import { ApiName, ApiResponse } from "../api-types";
 import { checkAddress } from "../utils/address";
 import { getChain } from "@/lib/chain";
 import { log as logtail } from "@/lib/server-log";
+import { buildInTurn } from "@/lib/transaction-lock";
 const log = logtail.with({
   service: "contract",
   chain: getChain(),
@@ -30,7 +31,10 @@ export async function contract(props: {
       };
     }
 
-    const contractInfo = await getContractInfo({ address, tokenId, chain });
+    // The library reads the state of the contract, so no build may run meanwhile
+    const contractInfo = await buildInTurn(() =>
+      getContractInfo({ address, tokenId, chain })
+    );
     return {
       status: 200,
       json: contractInfo,

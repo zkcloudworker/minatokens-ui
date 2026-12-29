@@ -26,6 +26,7 @@ import { fromUnits, MINA_DECIMALS } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
 import { getNftIndexName } from "@/lib/algolia-index";
 import { getChain } from "@/lib/chain";
+import { readContract } from "@/lib/transaction-lock";
 import { algoliasearch } from "algoliasearch";
 const { NFT_ALGOLIA_KEY, NFT_ALGOLIA_PROJECT } = process.env;
 const chain = getChain();
@@ -343,9 +344,28 @@ async function getNFTData(params: {
     // Throws if the account does not have 32 state fields, or if an unused one is not zero
     NFTStateStruct.fromAccount(Mina.getAccount(address, tokenId));
     const nft = new NFT(address, tokenId);
-    const name = fieldToString(nft.name.get());
-    const metadataRoot = nft.metadata.get().toJSON();
-    const storage = nft.storage.get().toString();
+    const {
+      name,
+      metadataRoot,
+      storage,
+      metadataVerificationKeyHash,
+      data,
+      approved,
+    } = await readContract(() => {
+      const data = NFTData.unpack(nft.packedData.get());
+      return {
+        name: fieldToString(nft.name.get()),
+        metadataRoot: nft.metadata.get().toJSON(),
+        storage: nft.storage.get().toString(),
+        metadataVerificationKeyHash: nft.metadataVerificationKeyHash
+          .get()
+          .toJSON(),
+        data,
+        approved: data.approved.equals(PublicKey.empty()).toBoolean()
+          ? undefined
+          : data.approved.toBase58(),
+      };
+    });
     const ipfs = createIpfsURL({ hash: storage });
     const contractData = await getContractData({
       address,
@@ -381,13 +401,6 @@ async function getNFTData(params: {
       });
       return undefined;
     }
-    const metadataVerificationKeyHash = nft.metadataVerificationKeyHash
-      .get()
-      .toJSON();
-    const data = NFTData.unpack(nft.packedData.get());
-    const approved = data.approved.equals(PublicKey.empty()).toBoolean()
-      ? undefined
-      : data.approved.toBase58();
     let approvedVerificationKeyHash: string | undefined;
     let price: number | undefined;
     let approvedType: string | undefined = undefined;
@@ -410,7 +423,9 @@ async function getNFTData(params: {
             vk.NonFungibleTokenOfferContract.hash
           ) {
             const offer = new Offer(data.approved);
-            price = fromUnits(offer.price.get().toBigInt(), MINA_DECIMALS);
+            price = await readContract(() =>
+              fromUnits(offer.price.get().toBigInt(), MINA_DECIMALS)
+            );
             approvedType = "Offer contract";
           } else {
             log.error(
@@ -622,11 +637,14 @@ async function getCollectionData(params: {
       Mina.getAccount(address).zkapp?.appState
     );
     const collection = new Collection(address);
-    const collectionName = fieldToString(collection.collectionName.get());
-    const creator = collection.creator.get().toBase58();
-    const adminAddress = collection.admin.get().toBase58();
-    const data = CollectionData.unpack(collection.packedData.get());
-    const baseURL = fieldToString(collection.baseURL.get());
+    const { collectionName, creator, adminAddress, data, baseURL } =
+      await readContract(() => ({
+        collectionName: fieldToString(collection.collectionName.get()),
+        creator: collection.creator.get().toBase58(),
+        adminAddress: collection.admin.get().toBase58(),
+        data: CollectionData.unpack(collection.packedData.get()),
+        baseURL: fieldToString(collection.baseURL.get()),
+      }));
     const royaltyFee = Number(data.royaltyFee.toBigint());
     const transferFee = data.transferFee.toBigInt().toString();
     const requireTransferApproval = data.requireTransferApproval.toBoolean();

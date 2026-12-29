@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { Mina } from "o1js";
-import { buildInTurn } from "../src/lib/transaction-lock";
+import { FungibleToken } from "@silvana-one/token";
+import {
+  addCachedAccount,
+  Field,
+  Mina,
+  PrivateKey,
+  Provable,
+  UInt64,
+} from "o1js";
+import { buildInTurn, readContract } from "../src/lib/transaction-lock";
 
 describe("requests that build a transaction at the same moment", () => {
   it("are built one after the other, in their order", async () => {
@@ -88,5 +96,91 @@ describe("requests that build a transaction at the same moment", () => {
     ]);
     assert.equal(wrong.status, "rejected");
     assert.equal(right.status, "fulfilled");
+  });
+});
+
+describe("requests that read accounts while another one builds", () => {
+  // Nothing listens on this port, the account comes from the cache of o1js
+  const network = Mina.Network("http://127.0.0.1:9/graphql");
+  const publicKey = PrivateKey.random().toPublicKey();
+  const read = () => ({
+    found: Mina.hasAccount(publicKey),
+    balance: Mina.hasAccount(publicKey)
+      ? Mina.getBalance(publicKey).toString()
+      : undefined,
+  });
+  const expected = { found: true, balance: "5" };
+  const start = () => {
+    Mina.setActiveInstance(network);
+    const appState = [Field(9), ...Array(31).fill(Field(0))];
+    addCachedAccount({
+      publicKey,
+      balance: UInt64.from(5),
+      nonce: 0,
+      zkapp: { appState },
+    } as any);
+  };
+  const decimals = () =>
+    new FungibleToken(publicKey).decimals.get().toNumber();
+
+  it("find them during the build", async () => {
+    start();
+    const isOpen = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    const build = buildInTurn(() =>
+      Mina.transaction({ sender: publicKey, fee: 1e8 }, async () => {
+        assert.equal(Mina.currentTransaction.has(), true);
+        isOpen.resolve();
+        await goOn.promise;
+        throw new Error("stopped by the test");
+      })
+    );
+    await isOpen.promise;
+    assert.equal(Mina.currentTransaction.has(), false);
+    assert.deepEqual(read(), expected);
+    goOn.resolve();
+    await assert.rejects(build, /stopped by the test/);
+    assert.equal(Provable.inCheckedComputation(), false);
+    assert.deepEqual(read(), expected);
+  });
+
+  it("read the state of a contract during the build", async () => {
+    start();
+    const isOpen = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    const build = buildInTurn(() =>
+      Mina.transaction({ sender: publicKey, fee: 1e8 }, async () => {
+        isOpen.resolve();
+        await goOn.promise;
+        throw new Error("stopped by the test");
+      })
+    );
+    await isOpen.promise;
+    assert.throws(decimals, /variable/, "o1js does not need readContract now");
+    await assert.rejects(readContract(decimals, { maxWait: 20 }), /busy/);
+    const answer = readContract(decimals);
+    goOn.resolve();
+    await assert.rejects(build, /stopped by the test/);
+    assert.equal(await answer, 9);
+  });
+
+  it("find them after a build with a wrong fee", async () => {
+    start();
+    let open = 0;
+    await assert.rejects(
+      buildInTurn(async () => {
+        try {
+          return await Mina.transaction(
+            { sender: publicKey, fee: 1.5 },
+            async () => {}
+          );
+        } finally {
+          open = Mina.currentTransaction.data.length;
+        }
+      }),
+      /Cannot convert 1.5/
+    );
+    assert.equal(open, 1, "o1js closes its transaction itself now");
+    assert.deepEqual(read(), expected);
   });
 });
