@@ -77,6 +77,8 @@ try {
       ),
       check("/no-such-page", 404),
       check("/api/v1/faucet", 410, post),
+      // a link without a signature
+      check("/api/unsubscribe", 400),
       // every route must load its code and ask for a key
       ...readdirSync("src/pages/api/v1", { recursive: true, encoding: "utf8" })
         .filter((file) => file.endsWith(".ts") && file !== "faucet.ts")
