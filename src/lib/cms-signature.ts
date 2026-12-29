@@ -12,6 +12,9 @@ export interface CmsSignature {
   publicKey: string;
 }
 
+/** Part of the signed message, so that no other signature can delete anything. */
+export const CMS_DELETE_ACTION = "cms:delete";
+
 export type CheckedCmsSignature =
   | { ok: true; publicKey: string; data: Record<string, unknown> }
   | { ok: false; error: string };
@@ -32,13 +35,16 @@ function parseObject(text: unknown): Record<string, unknown> | undefined {
  * Checks the signature of a CMS request and returns who signed what.
  * Auro signs messages for the network it is connected to, so a signature made
  * on mainnet is valid only as a mainnet signature.
+ * A signature made for one action is refused for every other one. Messages for
+ * reading and storing have no action.
  */
 export function checkCmsSignature(params: {
   signature: unknown;
   chain: "mina:mainnet" | "mina:devnet";
+  action?: typeof CMS_DELETE_ACTION;
   now?: number;
 }): CheckedCmsSignature {
-  const { signature, chain, now = Date.now() } = params;
+  const { signature, chain, action, now = Date.now() } = params;
   const parsed = parseObject(signature) as Partial<CmsSignature> | undefined;
   if (
     !parsed ||
@@ -52,6 +58,8 @@ export function checkCmsSignature(params: {
 
   const data = parseObject(parsed.data);
   if (!data) return { ok: false, error: "Invalid signature data" };
+  if (data.action !== action)
+    return { ok: false, error: "The signature was made for another action" };
   if (data.expiry !== expiry)
     return { ok: false, error: "Invalid signature expiry" };
   if (expiry < now) return { ok: false, error: "Signature expired" };
