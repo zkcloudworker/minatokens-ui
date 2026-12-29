@@ -23,6 +23,7 @@ export type ApiName =
   | "cms:store"
   | "cms:read"
   | "cms:reserve"
+  | "cms:delete"
   | "activity:query"
   | "activity:stats"
   | "activity:export";

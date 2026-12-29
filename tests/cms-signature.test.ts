@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import Client from "mina-signer";
-import { checkCmsSignature } from "../src/lib/cms-signature";
+import { CMS_DELETE_ACTION, checkCmsSignature } from "../src/lib/cms-signature";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 60 * 60 * 1000;
@@ -59,6 +59,30 @@ describe("checkCmsSignature", () => {
       ok: false,
       error: "Invalid signature",
     });
+  });
+
+  it("accepts a signature only for the action it was made for", () => {
+    const expiry = NOW + HOUR;
+    const data = { collectionAddress: "B62collection", id: 7, expiry };
+    const toDelete = sign({ data: { ...data, action: CMS_DELETE_ACTION } });
+    const checkDelete = (signature: string) =>
+      checkCmsSignature({
+        signature,
+        chain: "mina:devnet",
+        action: CMS_DELETE_ACTION,
+        now: NOW,
+      });
+    const refused = {
+      ok: false,
+      error: "The signature was made for another action",
+    };
+    assert.equal(checkDelete(toDelete).ok, true);
+    assert.deepEqual(check(toDelete), refused);
+    assert.deepEqual(checkDelete(sign({ data })), refused);
+    assert.deepEqual(
+      checkDelete(sign({ data: { ...data, action: "cms:other" } })),
+      refused
+    );
   });
 
   for (const [name, signature, error] of [
