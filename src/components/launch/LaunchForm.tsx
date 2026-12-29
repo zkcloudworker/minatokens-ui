@@ -149,7 +149,10 @@ export function LaunchForm({
 
   const launchToken = async () => {
     if (!adminAddress) {
-      await getAddress();
+      if (!(await getAddress())) {
+        await connectWallet();
+        await getAddress();
+      }
       return;
     }
     log.info("LaunchForm: launching token", { adminAddress, symbol, name });
