@@ -32,6 +32,8 @@ import { debug } from "@/lib/debug";
 import { getNftWallet, getChain } from "@/lib/chain";
 import { getAccountNonce } from "../../nonce";
 import { DEFAULT_FEE } from "@/lib/fee";
+import { buildInTurn } from "@/lib/transaction-lock";
+import { memoError } from "../utils/memo";
 const chain = getChain();
 const DEBUG = debug();
 
@@ -230,23 +232,8 @@ export async function nftTransaction(props: {
     //   };
     // }
 
-    if (txParams.memo && typeof txParams.memo !== "string") {
-      return {
-        status: 400,
-        json: { error: "Invalid memo" },
-      };
-    }
-
-    if (
-      txParams.memo &&
-      typeof txParams.memo === "string" &&
-      txParams.memo.length > 30
-    ) {
-      return {
-        status: 400,
-        json: { error: "Memo is too long" },
-      };
-    }
+    const wrongMemo = memoError(txParams.memo);
+    if (wrongMemo) return { status: 400, json: { error: wrongMemo } };
 
     const sender = PublicKey.fromBase58(txParams.sender);
 
@@ -285,7 +272,7 @@ export async function nftTransaction(props: {
         "nft:sell": "sell",
       }[txType ?? ""] || "process";
 
-    const memo = txParams.memo ?? `${action} ${symbol}`.substring(0, 30);
+    const memo = txParams.memo ?? `${action} ${symbol}`;
     if (DEBUG) console.log("memo:", memo);
     txParams.memo = memo;
     try {
@@ -440,7 +427,7 @@ export async function nftTransaction(props: {
       storage,
       collectionName,
       nftName,
-    } =
+    } = await buildInTurn(async () =>
       txType === "nft:mint"
         ? await buildNftMintTransaction({
             chain,
@@ -455,7 +442,8 @@ export async function nftTransaction(props: {
             developerAddress: apiKeyAddress,
             provingKey: wallet.toBase58(),
             provingFee: FEE,
-          });
+          })
+    );
     const signers: string[] = [];
     if (txType === "nft:sell" && offerPrivateKey) signers.push(offerPrivateKey);
 

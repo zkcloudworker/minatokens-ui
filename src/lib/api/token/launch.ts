@@ -22,6 +22,8 @@ import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { accountExists } from "../../account";
 import { log as logtail } from "@/lib/server-log";
+import { buildInTurn } from "@/lib/transaction-lock";
+import { cutMemo, memoError } from "../utils/memo";
 const chain = getChain();
 const log = logtail.with({
   service: "token",
@@ -120,23 +122,8 @@ export async function deployToken(props: {
       };
     }
 
-    if (params.memo && typeof params.memo !== "string") {
-      return {
-        status: 400,
-        json: { error: "Invalid memo" },
-      };
-    }
-
-    if (
-      params.memo &&
-      typeof params.memo === "string" &&
-      params.memo.length > 30
-    ) {
-      return {
-        status: 400,
-        json: { error: "Memo is too long" },
-      };
-    }
+    const wrongMemo = memoError(params.memo);
+    if (wrongMemo) return { status: 400, json: { error: wrongMemo } };
 
     if (
       "whitelist" in params &&
@@ -175,9 +162,8 @@ export async function deployToken(props: {
     const wallet = PublicKey.fromBase58(WALLET);
     const fee = params.fee ?? DEFAULT_FEE;
     params.fee = fee;
-    params.memo = params.memo
-      ? params.memo.substring(0, 30)
-      : `deploy token ${symbol}`;
+    // the library allows 30 characters for a launch
+    params.memo = cutMemo(params.memo || `deploy token ${symbol}`, 30);
     // const developerFee = params.developerFee
     //   ? UInt64.from(params.developerFee)
     //   : undefined;
@@ -234,13 +220,15 @@ export async function deployToken(props: {
         .toPublicKey()
         .toBase58();
 
-    const { tx, request, adminType } = await buildTokenLaunchTransaction({
-      chain,
-      args: params,
-      developerAddress: apiKeyAddress,
-      provingKey: wallet.toBase58(),
-      provingFee: LAUNCH_FEE,
-    });
+    const { tx, request, adminType } = await buildInTurn(() =>
+      buildTokenLaunchTransaction({
+        chain,
+        args: params,
+        developerAddress: apiKeyAddress,
+        provingKey: wallet.toBase58(),
+        provingFee: LAUNCH_FEE,
+      })
+    );
 
     const signers: string[] = [
       params.tokenContractPrivateKey,
