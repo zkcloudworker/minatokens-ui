@@ -14,18 +14,11 @@ import {
   DialogTitle,
 } from "./dialog";
 import { log } from "@/lib/log";
+import { formatAmount } from "@/lib/units";
 import { explorerAccountUrl } from "@/lib/chain";
 import { TokenAction } from "@/tokens/lib/token";
 import { getChain } from "@/lib/chain";
 const chain = getChain();
-
-function formatBalance(num: number | undefined): string {
-  if (num === undefined) return "-";
-  const fixed = num.toLocaleString(undefined, {
-    maximumSignificantDigits: 4,
-  });
-  return fixed;
-}
 
 export type Order = {
   address: string;
@@ -183,7 +176,7 @@ export function Orderbook({
                 />
                 <Button
                   onClick={handleAccept}
-                  disabled={!enableButtons}
+                  disabled={!enableButtons || !(parseFloat(amount) > 0)}
                   className="rounded-full border-2 border-accent py-2 px-8 text-center text-sm font-semibold text-accent transition-all hover:bg-accent hover:text-white"
                 >
                   {tab === "orderbook"
@@ -260,7 +253,7 @@ function OrderRow({ order, type, onClick, isSelected }: OrderRowProps) {
           </Link>
         </span>
       </span>
-      <span className="font-medium">{formatBalance(order.price)}</span>
+      <span className="font-medium">{formatAmount(order.price)}</span>
     </div>
   );
 }
@@ -299,11 +292,11 @@ function ConfirmDialog({
             Are you sure you want to{" "}
             {tab === "orderbook"
               ? order.type === "offer"
-                ? `buy ${formatBalance(parseFloat(amount))} ${offerSymbol}`
-                : `sell ${formatBalance(parseFloat(amount))} ${bidSymbol}`
+                ? `buy ${formatAmount(parseFloat(amount))} ${offerSymbol}`
+                : `sell ${formatAmount(parseFloat(amount))} ${bidSymbol}`
               : order.type === "offer"
-              ? `withdraw ${formatBalance(parseFloat(amount))} ${offerSymbol}`
-              : `withdraw ${formatBalance(parseFloat(amount))} ${bidSymbol}`}
+              ? `withdraw ${formatAmount(parseFloat(amount))} ${offerSymbol}`
+              : `withdraw ${formatAmount(parseFloat(amount))} ${bidSymbol}`}
             ?
           </DialogDescription>
         </DialogHeader>
@@ -311,7 +304,7 @@ function ConfirmDialog({
           <div className="py-4">
             <p>
               <strong className="inline-block w-32">Price:</strong>{" "}
-              {formatBalance(order.price)} MINA
+              {formatAmount(order.price)} MINA
             </p>
             <p>
               <strong className="inline-block w-32">Amount:</strong> {amount}{" "}
@@ -319,7 +312,7 @@ function ConfirmDialog({
             </p>
             <p>
               <strong className="inline-block w-32">Total:</strong>{" "}
-              {formatBalance(total)} MINA
+              {formatAmount(total)} MINA
             </p>
             {exceeded && (
               <p className="text-red-500">

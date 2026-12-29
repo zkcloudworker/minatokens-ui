@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  formatAmount,
   fromChainPrice,
   fromUnits,
   toChainPrice,
@@ -34,6 +35,24 @@ describe("toUnits", () => {
     assert.equal(toUnits(undefined, 9), 0);
     for (const bad of ["-1", "1,5", "abc", ".", "0x10", Number.NaN, Infinity])
       assert.throws(() => toUnits(bad, 9), /Invalid number/);
+  });
+});
+
+describe("formatAmount", () => {
+  it("shows all digits, so that people confirm the real amount", () => {
+    assert.equal(formatAmount(12_345), "12,345");
+    assert.equal(formatAmount(1_023_300), "1,023,300");
+    assert.equal(formatAmount(1234.567891234), "1,234.567891234");
+    assert.equal(formatAmount(0.0123456), "0.0123456");
+  });
+  it("hides the errors of a multiplication", () => {
+    assert.equal(formatAmount(0.1 * 3), "0.3");
+    assert.equal(formatAmount(12_345 * 0.01), "123.45");
+  });
+  it("shows nothing for an unknown number, and very small prices", () => {
+    assert.equal(formatAmount(undefined), "-");
+    assert.equal(formatAmount(0), "0");
+    assert.equal(formatAmount(2.5e-12), "0.0000000000025");
   });
 });
 
