@@ -39,6 +39,8 @@ import { DEFAULT_FEE } from "@/lib/fee";
 import { getAccountNonce } from "../../nonce";
 import { fromUnits } from "@/lib/units";
 import { log as logtail } from "@/lib/server-log";
+import { buildInTurn } from "@/lib/transaction-lock";
+import { memoError } from "../utils/memo";
 const MAX_AIRDROP_RECIPIENTS = 100;
 const chain = getChain();
 const log = logtail.with({
@@ -341,23 +343,8 @@ export async function tokenTransaction(props: {
       };
     }
 
-    if (txParams.memo && typeof txParams.memo !== "string") {
-      return {
-        status: 400,
-        json: { error: "Invalid memo" },
-      };
-    }
-
-    if (
-      txParams.memo &&
-      typeof txParams.memo === "string" &&
-      txParams.memo.length > 30
-    ) {
-      return {
-        status: 400,
-        json: { error: "Memo is too long" },
-      };
-    }
+    const wrongMemo = memoError(txParams.memo);
+    if (wrongMemo) return { status: 400, json: { error: wrongMemo } };
 
     const sender = PublicKey.fromBase58(txParams.sender);
 
@@ -592,13 +579,15 @@ export async function tokenTransaction(props: {
     }
 
     if (DEBUG) console.log("building tx", withoutPrivateKeys(txParams));
-    const { tx, request } = await buildTokenTransaction({
-      chain,
-      args: txParams,
-      developerAddress: apiKeyAddress,
-      provingKey: wallet.toBase58(),
-      provingFee: TRANSACTION_FEE,
-    });
+    const { tx, request } = await buildInTurn(() =>
+      buildTokenTransaction({
+        chain,
+        args: txParams,
+        developerAddress: apiKeyAddress,
+        provingKey: wallet.toBase58(),
+        provingFee: TRANSACTION_FEE,
+      })
+    );
     const signers: string[] = [];
     if (txType === "token:offer:create" && offerPrivateKey)
       signers.push(offerPrivateKey);
