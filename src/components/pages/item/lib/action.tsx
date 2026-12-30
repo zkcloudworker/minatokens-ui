@@ -612,6 +612,15 @@ export async function tokenAction(params: {
         return included;
       });
       txPromises.push(waitForMintJobPromise);
+      // The first mint changes the price curve of a meme token. The contract
+      // refuses all mints that were built before this one is in a block.
+      if (
+        item.txType === "token:mint" &&
+        tokenState.adminType === "bondingCurve" &&
+        tokenState.totalSupply === 0 &&
+        i === 0
+      )
+        await waitForMintJobPromise;
       if (isError()) return; // TODO: add error handling like in launch
     }
     const builtMsg = (

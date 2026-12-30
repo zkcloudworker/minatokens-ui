@@ -943,6 +943,24 @@ export async function apiTokenTransaction(params: {
           accounts: [],
         });
         mintPromises.push(waitForMintJobPromise);
+        // The first mint changes the price curve of a meme token. The contract
+        // refuses all mints that were built before this one is in a block.
+        if (tokenType === "meme" && i === 0 && mintItems.length > 1) {
+          const line = {
+            lineId: "firstMint",
+            content: "The first mint must be in a block before the next ones",
+          };
+          updateTimelineItem({
+            groupId: "mint",
+            update: { ...line, status: "waiting" },
+          });
+          const included = await waitForMintJobPromise;
+          updateTimelineItem({
+            groupId: "mint",
+            update: { ...line, status: included ? "success" : "error" },
+          });
+          if (!included) break;
+        }
         if (isError()) {
           break;
         }

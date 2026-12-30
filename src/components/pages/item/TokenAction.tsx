@@ -11,6 +11,7 @@ import { TransactionTokenState, TokenActionFormData } from "@/context/action";
 import { TimeLine } from "@/components/launch/TimeLine";
 import { tokenAction } from "./lib/action";
 import { debug } from "@/lib/debug";
+import { mintPrices } from "@/lib/mint-price";
 import { toChainPrice, toUnits } from "@/lib/units";
 import { useTransactionStore } from "@/context/tx-provider";
 import {
@@ -47,23 +48,28 @@ function initialTokenActionData(params: {
   );
 
   switch (tab) {
-    case "mint":
+    case "mint": {
+      const prices = tokenState.mintPrice
+        ? mintPrices(
+            Math.round(Number(tokenState.mintPrice) * 1_000_000_000),
+            rows.map(({ amount }) => Number(amount))
+          )
+        : [];
       txs.push(
         ...rows.map(
-          (address) =>
+          (address, i) =>
             ({
               tokenAddress: tokenState.tokenAddress,
               sender: tokenState.adminAddress,
               txType: "token:mint",
               to: address.address,
               amount: toUnits(address.amount, decimals),
-              price: tokenState.mintPrice
-                ? Math.round(Number(tokenState.mintPrice) * 1_000_000_000)
-                : undefined,
+              price: prices[i],
             } as TokenMintTransactionParams)
         )
       );
       break;
+    }
 
     case "redeem":
       txs.push({
