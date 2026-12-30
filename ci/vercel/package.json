@@ -13,7 +13,7 @@
     "@fastify/busboy": "3.2.7",
     "ajv": "8.20.0",
     "js-yaml": "4.3.3",
-    "minimatch": "11.0.19",
+    "minimatch": "11.0.25",
     "@ts-morph/common": {
       "minimatch": "3.1.5"
     },
@@ -29,7 +29,7 @@
       "semver": "6.3.2"
     },
     "smol-toml": "1.9.1",
-    "tar": "8.1.10",
+    "tar": "8.2.2",
     "undici": "6.29.2",
     "zod": "4.6.7"
   }
