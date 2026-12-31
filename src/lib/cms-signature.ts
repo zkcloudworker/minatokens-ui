@@ -15,6 +15,13 @@ export interface CmsSignature {
 /** Part of the signed message, so that no other signature can delete anything. */
 export const CMS_DELETE_ACTION = "cms:delete";
 
+/** Part of the signed message for classic collection migration contact requests. */
+export const CLASSIC_MIGRATION_ACTION = "classic:migrate";
+
+export type CmsSignatureAction =
+  | typeof CMS_DELETE_ACTION
+  | typeof CLASSIC_MIGRATION_ACTION;
+
 export type CheckedCmsSignature =
   | { ok: true; publicKey: string; data: Record<string, unknown> }
   | { ok: false; error: string };
@@ -41,7 +48,7 @@ function parseObject(text: unknown): Record<string, unknown> | undefined {
 export function checkCmsSignature(params: {
   signature: unknown;
   chain: "mina:mainnet" | "mina:devnet";
-  action?: typeof CMS_DELETE_ACTION;
+  action?: CmsSignatureAction;
   now?: number;
 }): CheckedCmsSignature {
   const { signature, chain, action, now = Date.now() } = params;

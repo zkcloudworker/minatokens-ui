@@ -24,6 +24,7 @@ export type ApiName =
   | "cms:read"
   | "cms:reserve"
   | "cms:delete"
+  | "migration:request"
   | "activity:query"
   | "activity:stats"
   | "activity:export";
