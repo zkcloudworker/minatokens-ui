@@ -392,8 +392,8 @@ export default function Terms() {
             If you become aware of any violation of copyright, intellectual
             property rights, or licenses related to the Service, you are obliged
             to immediately inform MinaTokens by contacting{" "}
-            <a href="mailto:ip@silvana.one" className="text-blue-600 underline">
-              ip@silvana.one
+            <a href="mailto:support@minanft.io" className="text-blue-600 underline">
+              support@minanft.io
             </a>{" "}
             and providing details of the violation.
           </p>
@@ -599,10 +599,10 @@ export default function Terms() {
               proceeding, you must send a letter requesting arbitration and
               describing your claim to our legal department at{" "}
               <a
-                href="mailto:legal@silvana.one"
+                href="mailto:support@minanft.io"
                 className="text-blue-600 underline"
               >
-                legal@silvana.one
+                support@minanft.io
               </a>{" "}
               and receive the answer explaining the arbitration process.
             </li>
@@ -700,10 +700,10 @@ export default function Terms() {
             <li>
               <strong>Email</strong>:{" "}
               <a
-                href="mailto:support@silvana.one"
+                href="mailto:support@minanft.io"
                 className="text-blue-600 underline"
               >
-                support@silvana.one
+                support@minanft.io
               </a>
             </li>
           </ul>

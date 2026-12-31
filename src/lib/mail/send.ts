@@ -41,8 +41,8 @@ async function send(to: string, mail: Mail): Promise<string | undefined> {
   form.append("text", mail.text);
   // Otherwise Mailgun could replace the links and add an invisible image
   form.append("o:tracking", "no");
-  form.append("h:Reply-To", SUPPORT);
-  for (const [name, value] of Object.entries(mail.headers ?? {}))
+  const headers = { "Reply-To": SUPPORT, ...mail.headers };
+  for (const [name, value] of Object.entries(headers))
     form.append(`h:${name}`, value);
   const response = await fetch(endpoint, {
     method: "POST",
