@@ -12,8 +12,9 @@
   "overrides": {
     "@fastify/busboy": "3.2.7",
     "ajv": "8.20.0",
+    "glob": "15.0.14",
     "js-yaml": "4.3.3",
-    "minimatch": "11.0.25",
+    "minimatch": "11.0.26",
     "@ts-morph/common": {
       "minimatch": "3.1.5"
     },
