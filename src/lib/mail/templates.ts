@@ -20,7 +20,7 @@ export interface MailSite {
   network: "Mina Devnet" | "Mina Mainnet";
 }
 
-export const SUPPORT = "support@silvana.one";
+export const SUPPORT = "support@minanft.io";
 const DOCS = "https://docs.minatokens.com";
 const FROM_API = "MinaTokens API <api@minatokens.com>";
 const FROM_NEWS = "MinaTokens <news@minatokens.com>";

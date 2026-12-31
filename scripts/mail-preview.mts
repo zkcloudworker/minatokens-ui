@@ -7,6 +7,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { classicMigrationRequestMail } from "../src/lib/mail/classic-migration";
 import {
   apiKeyMail,
   keyExistsMail,
@@ -32,6 +33,19 @@ const mails = {
   subscription: subscriptionMail({
     site,
     unsubscribeUrl: `${site.url}/api/unsubscribe?email=alex%40example.com&key=sample`,
+  }),
+  "classic-migration-one": classicMigrationRequestMail({
+    site,
+    creatorAddress: address,
+    collections: ["Sample Collection Alpha"],
+    email: "creator@example.com",
+    discord: "creator_handle",
+  }),
+  "classic-migration-two": classicMigrationRequestMail({
+    site,
+    creatorAddress: address,
+    collections: ["Sample Collection Beta", "Sample Collection Gamma"],
+    telegram: "@creator_tg",
   }),
 };
 

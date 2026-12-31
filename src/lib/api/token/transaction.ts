@@ -572,7 +572,7 @@ export async function tokenTransaction(props: {
         return {
           status: 400,
           json: {
-            error: `For transactions above ${check.limit} MINA, you need to be whitelisted. Please contact support@silvana.one to pass the KYC.`,
+            error: `For transactions above ${check.limit} MINA, you need to be whitelisted. Please contact support@minanft.io to pass the KYC.`,
           },
         };
       }
