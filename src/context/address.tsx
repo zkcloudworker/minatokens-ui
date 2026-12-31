@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect } from "react";
+import { type AuroProvider, onAuroProvider } from "@/lib/auro-provider";
 import { getChain } from "@/lib/chain";
 import { getWalletInfo } from "@/lib/wallet";
 const chainId = getChain();
@@ -21,7 +22,6 @@ export const AddressProvider: React.FC<AddressProviderProps> = ({
   children,
 }) => {
   const [address, setAddress] = useState<string | undefined>(undefined);
-  const [initialized, setInitialized] = useState<boolean>(false);
 
   function addressChanged(accounts: string[]) {
     setAddress(accounts.length > 0 ? accounts[0] : undefined);
@@ -35,15 +35,18 @@ export const AddressProvider: React.FC<AddressProviderProps> = ({
     }
   }
 
-  function initialize() {
-    if (initialized) return;
-    (window as any).mina?.on("accountsChanged", addressChanged);
-    (window as any).mina?.on("chainChanged", networkChanged);
-    setInitialized(true);
-  }
-
   useEffect(() => {
-    initialize();
+    let mina: AuroProvider | undefined;
+    const stopWaiting = onAuroProvider((provider) => {
+      mina = provider;
+      mina.on?.("accountsChanged", addressChanged);
+      mina.on?.("chainChanged", networkChanged);
+    });
+    return () => {
+      stopWaiting();
+      mina?.removeListener?.("accountsChanged", addressChanged);
+      mina?.removeListener?.("chainChanged", networkChanged);
+    };
   }, []);
 
   return (

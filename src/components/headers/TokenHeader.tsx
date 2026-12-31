@@ -12,6 +12,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { SearchContext } from "@/context/search";
 import { AddressContext } from "@/context/address";
+import { onAuroProvider } from "@/lib/auro-provider";
 import { getWalletInfo, connectWallet } from "@/lib/wallet";
 import {
   getChain,
@@ -62,9 +63,13 @@ const TokenHeader: React.FC<TokenHeaderProps> = ({
     return walletInfo;
   }
 
-  useEffect(() => {
-    fetchWalletInfo();
-  }, []);
+  useEffect(
+    () =>
+      onAuroProvider(() => {
+        fetchWalletInfo();
+      }),
+    []
+  );
 
   async function connect() {
     const address = (await connectWallet()).address;
