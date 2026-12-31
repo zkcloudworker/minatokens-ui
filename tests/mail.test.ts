@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { decodeJwt } from "jose";
 import {
   apiKeyMail,
   keyExistsMail,
+  SUPPORT,
   subscriptionMail,
 } from "@/lib/mail/templates";
 import { hasPrivateKey } from "@/lib/private-keys";
@@ -208,7 +211,8 @@ describe("e-mail and Slack", () => {
         `Basic ${Buffer.from("api:sending-key").toString("base64")}`
       );
       assert.equal(text(form, "to"), "alex@example.com");
-      assert.equal(text(form, "h:Reply-To"), "support@silvana.one");
+      assert.equal(text(form, "h:Reply-To"), "support@minanft.io");
+      assert.deepEqual(form.getAll("h:Reply-To"), ["support@minanft.io"]);
       assert.equal(text(form, "o:tracking"), "no");
       const jwt = text(form, "text").match(/eyJ[\w.-]+/)?.[0] ?? "";
       assert.ok(text(form, "html").includes(jwt));
@@ -367,6 +371,47 @@ describe("e-mail and Slack", () => {
       for (const [email, wrong] of [["b@example.com", key], ["A@example.com", key], ["a@example.com", ""], ["a@example.com", `${key}A`], ["a@example.com", key.toLowerCase()]])
         assert.ok(!isUnsubscribeKey(email, wrong), `${email} ${wrong}`);
       assert.ok(!hasPrivateKey(key));
+    });
+  });
+
+  describe("support address and Reply-To header", () => {
+    it("uses support@minanft.io everywhere in src/ and never silvana.one", () => {
+      assert.equal(SUPPORT, "support@minanft.io");
+      const srcDir = path.join(process.cwd(), "src");
+      const stack = [srcDir];
+      const matches: string[] = [];
+      while (stack.length > 0) {
+        const dir = stack.pop()!;
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            stack.push(full);
+          } else if (/\.(ts|tsx|js|jsx|md)$/.test(entry.name)) {
+            const content = readFileSync(full, "utf8");
+            if (/silvana\.one/i.test(content)) {
+              matches.push(path.relative(process.cwd(), full));
+            }
+          }
+        }
+      }
+      assert.deepEqual(matches, []);
+    });
+
+    it("sends a single h:Reply-To header when a mail overrides Reply-To", async () => {
+      const { sendMail } = await import("@/lib/mail/send");
+      const mail = {
+        ...keyExistsMail({
+          site: { url: "https://devnet.minatokens.com", network: "Mina Devnet" },
+          address: ADDRESS,
+        }),
+        headers: { "Reply-To": "creator@example.com" },
+      };
+      const result = await sendMail(SUPPORT, mail);
+      assert.deepEqual(result, { sent: true });
+      assert.equal(mails.length, 1);
+      assert.deepEqual(mails[0].form.getAll("h:Reply-To"), [
+        "creator@example.com",
+      ]);
     });
   });
 });

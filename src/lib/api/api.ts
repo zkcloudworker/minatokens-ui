@@ -211,7 +211,7 @@ function apiHandlerInternal<T, V>(params: {
           ? req.body
           : {};
       // these requests never need a key, and their values get into logs or the database
-      if (/^(info|cms|activity):/.test(name) && hasPrivateKey(params)) {
+      if (/^(info|cms|activity|migration):/.test(name) && hasPrivateKey(params)) {
         return await reply(400, {
           error: "This request must not contain a private key",
         });
